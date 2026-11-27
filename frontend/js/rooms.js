@@ -78,3 +78,35 @@ function initialsOf(n) {
   const out = parts.length >= 2 ? first(parts[0]) + first(parts[1]) : [...n].slice(0, 2).join("");
   return out.toUpperCase();
 }
+
+/* ----------------------------------------------------------
+   Room hasil kelola admin (dashboard) disimpan di localStorage
+   dan dimuat di sini agar landing page, room chat, dan call
+   ikut berubah. Saat backend siap, ganti dengan data dari server.
+   ---------------------------------------------------------- */
+const ROOMS_KEY = "discordmini:rooms";
+(function loadSavedRooms() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROOMS_KEY) || "null");
+    if (!Array.isArray(saved)) return;
+    const names = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === "string" && !validateUsername(x)).slice(0, 200) : undefined);
+    const out = [];
+    for (const r of saved) {
+      if (!r || typeof r.id !== "string" || !/^[a-z0-9-]{1,60}$/.test(r.id)) continue;
+      if (typeof r.name !== "string" || !r.name.trim()) continue;
+      const okPhoto = typeof r.photo === "string" &&
+        (/^https?:\/\//.test(r.photo) || /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(r.photo));
+      const okG = Array.isArray(r.g) && r.g.length === 2 && r.g.every((c) => /^#[0-9a-f]{6}$/i.test(c));
+      out.push({
+        id: r.id,
+        name: r.name.trim().slice(0, 40),
+        g: okG ? r.g : ["#cfe6ff", "#e3d4ff"],
+        n: Number.isFinite(r.n) ? Math.max(0, Math.floor(r.n)) : 0,
+        photo: okPhoto ? r.photo : "https://picsum.photos/seed/dm-" + r.id + "/240/240",
+        admins: names(r.admins),
+        members: names(r.members),
+      });
+    }
+    ROOMS.splice(0, ROOMS.length, ...out);
+  } catch (_) { /* data rusak / storage diblokir → pakai data awal */ }
+})();

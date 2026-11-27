@@ -1,3 +1,4 @@
+// script.js
 /* ==========================================================
    Discord Mini — Home Client + Join Room Popup
    Data room ada di rooms.js. Jumlah "online" masih simulasi.

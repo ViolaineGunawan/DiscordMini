@@ -1,3 +1,4 @@
+// room.js
 /* ==========================================================
    Discord Mini — Room Chat
    Pesan antar-tab (browser yang sama) disinkronkan lewat
@@ -25,7 +26,7 @@
 
   // Tanpa room / username yang valid → kembali ke daftar room
   if (!room || validateUsername(name)) {
-    location.replace("index.html");
+    location.replace("/pages/index.html");
     return;
   }
   try { sessionStorage.setItem(KEY_SESSION, JSON.stringify({ room: room.id, username: name })); } catch (_) {}
@@ -364,7 +365,7 @@
   callModal.addEventListener("click", (e) => { if (e.target === callModal || e.target.closest("[data-close]")) closeCall(); });
   $("#cYes").addEventListener("click", () => {
     $("#cYes").disabled = true;
-    location.href = "call.html?id=" + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
+    location.href = "../pages/call.html?id=" + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
   });
   document.addEventListener("keydown", (e) => {
     if (!callModal.classList.contains("open")) return;

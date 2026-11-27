@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin Sign In — Discord Mini</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#eef3ff">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/room.css">
+  <link rel="stylesheet" href="../css/login.css">
+</head>
+<body class="login-page">
+  <!-- Gradient mesh atmosphere -->
+  <div class="mesh" aria-hidden="true">
+    <span class="blob b1"></span>
+    <span class="blob b2"></span>
+    <span class="blob b3"></span>
+    <span class="blob b4"></span>
+    <span class="blob b5"></span>
+    <span class="grain"></span>
+  </div>
+  <div class="deco" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+  </div>
+
+  <div class="app">
+    <!-- Navigation bar (sama dengan halaman lain) -->
+    <header class="nav">
+      <a class="brand" href="../index.html" aria-label="Discord Mini, kembali ke daftar room">
+        <span class="logo">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <defs>
+              <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#8fc8ff"/>
+                <stop offset=".5" stop-color="#c3a9ff"/>
+                <stop offset="1" stop-color="#ffb3d4"/>
+              </linearGradient>
+            </defs>
+            <path fill="url(#lg)" d="M5 3.5h14A3.5 3.5 0 0 1 22.500 7v8a3.5 3.5 0 0 1-3.500 3.500h-5.800l-3.900 3c-.6.5-1.500.1-1.500-.7V18.500H5A3.500 3.500 0 0 1 1.500 15V7A3.500 3.500 0 0 1 5 3.500z"/>
+            <circle cx="8" cy="11" r="1.300" fill="#1b2342" opacity=".75"/>
+            <circle cx="12" cy="11" r="1.300" fill="#1b2342" opacity=".75"/>
+            <circle cx="16" cy="11" r="1.300" fill="#1b2342" opacity=".75"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Discord Mini</span>
+          <span class="online"><i class="pulse" aria-hidden="true"></i><b id="totalOnline">0</b>&nbsp;online now</span>
+        </span>
+      </a>
+      <a class="btn-signin" href="login.html" aria-current="page">
+        Sign In
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </header>
+
+    <!-- Card login di tengah halaman -->
+    <main class="stage-login">
+      <section class="login-card" id="card" aria-labelledby="lTitle">
+        <span class="lock-orb" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1b2342" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.500" y="10.500" width="15" height="10" rx="3"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/></svg>
+        </span>
+        <h1 id="lTitle">Admin Sign In</h1>
+        <p class="sub">Khusus administrator Discord Mini.</p>
+
+        <form id="loginForm" novalidate>
+          <div class="fg">
+            <label for="user">Username</label>
+            <div class="field" id="fUser">
+              <input id="user" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Masukkan username admin" required>
+            </div>
+          </div>
+
+          <div class="fg">
+            <label for="pass">Password</label>
+            <div class="field" id="fPass">
+              <input id="pass" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" required>
+              <button type="button" class="eye" id="eye" aria-label="Tampilkan password">
+                <svg class="e-show" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="e-hide" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>
+              </button>
+            </div>
+            <div class="fg-row">
+              <p class="caps" id="caps" hidden>Caps Lock aktif</p>
+              <a href="#" class="forgot" id="forgot">Forgot Password?</a>
+            </div>
+          </div>
+
+          <p class="error" id="lErr" role="alert"></p>
+
+          <button class="btn-primary btn-block" id="lBtn" type="submit">
+            <span class="spin" aria-hidden="true"></span>
+            <span id="lLabel">Sign In</span>
+          </button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="../js/rooms.js"></script>
+  <script src="../js/login.js"></script>
+</body>
+</html>

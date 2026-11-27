@@ -1,0 +1,167 @@
+/* ==========================================================
+   Discord Mini — Admin Sign In
+
+   PENTING: pengecekan login di browser TIDAK aman untuk produksi,
+   karena semua kode di sini bisa dibaca siapa saja. Autentikasi yang
+   sebenarnya harus dilakukan di server:
+     1) isi API_URL dengan endpoint login kamu (POST JSON {username, password}),
+     2) server membalas 200 jika benar / 401 jika salah dan mengatur cookie
+        sesi (HttpOnly), lalu
+     3) hapus DEMO di bawah.
+   Sampai API_URL diisi, halaman ini memakai akun DEMO agar bisa dicoba.
+   ========================================================== */
+(() => {
+  "use strict";
+
+  const API_URL = null;                 // mis. "/api/admin/login"
+  const DASHBOARD_URL = "dashboard.html";
+  const KEY = "discordmini:admin";
+  const DEMO = { username: "admin", password: "admin123" }; // HAPUS saat backend siap
+
+  const MAX_TRIES = 5;      // batas percobaan gagal berturut-turut
+  const LOCK_SECONDS = 30;  // lama jeda (hanya pengaman tampilan, bukan keamanan)
+
+  const $ = (s) => document.querySelector(s);
+  const card = $("#card"), form = $("#loginForm");
+  const user = $("#user"), pass = $("#pass");
+  const fUser = $("#fUser"), fPass = $("#fPass");
+  const err = $("#lErr"), btn = $("#lBtn"), label = $("#lLabel");
+
+  $("#totalOnline").textContent = formatNumber(ROOMS.reduce((s, r) => s + r.n, 0));
+
+  // Sudah masuk → langsung ke dashboard
+  try { if (sessionStorage.getItem(KEY)) { location.replace(DASHBOARD_URL); return; } } catch (_) {}
+
+  /* ---------- Toast ---------- */
+  const toastEl = $("#toast");
+  let toastTimer;
+  function toast(t) {
+    toastEl.textContent = t;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
+  }
+
+  /* ---------- Helpers ---------- */
+  function setError(msg, which) {
+    err.textContent = msg || "";
+    fUser.classList.toggle("invalid", which === "user" || which === "both");
+    fPass.classList.toggle("invalid", which === "pass" || which === "both");
+    user.setAttribute("aria-invalid", String(which === "user" || which === "both"));
+    pass.setAttribute("aria-invalid", String(which === "pass" || which === "both"));
+  }
+  function shake() {
+    card.classList.remove("shake");
+    void card.offsetWidth;
+    card.classList.add("shake");
+  }
+  function busy(on, text) {
+    btn.disabled = on;
+    btn.classList.toggle("is-loading", on);
+    label.textContent = text || "Sign In";
+  }
+
+  async function authenticate(username, password) {
+    if (API_URL) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (res.ok) return true;
+      if (res.status === 401 || res.status === 403) return false;
+      throw new Error("server");
+    }
+    await new Promise((r) => setTimeout(r, 700)); // simulasi jaringan
+    return username === DEMO.username && password === DEMO.password;
+  }
+
+  /* ---------- Lock sementara setelah banyak gagal ---------- */
+  let fails = 0;
+  let lockTimer = 0;
+  function lock() {
+    let left = LOCK_SECONDS;
+    busy(true);
+    const tick = () => {
+      if (left <= 0) {
+        clearInterval(lockTimer);
+        fails = 0;
+        setError("");
+        busy(false);
+        return;
+      }
+      setError("Terlalu banyak percobaan. Coba lagi dalam " + left + " detik.");
+      left--;
+    };
+    tick();
+    lockTimer = setInterval(tick, 1000);
+  }
+
+  /* ---------- Events ---------- */
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (btn.disabled) return;
+
+    const u = user.value.trim();
+    const p = pass.value;
+    if (!u && !p) { setError("Isi username dan password.", "both"); shake(); user.focus(); return; }
+    if (!u) { setError("Username wajib diisi.", "user"); shake(); user.focus(); return; }
+    if (!p) { setError("Password wajib diisi.", "pass"); shake(); pass.focus(); return; }
+
+    setError("");
+    busy(true, "Memeriksa");
+    let ok = false;
+    try {
+      ok = await authenticate(u, p);
+    } catch (_) {
+      busy(false);
+      setError("Tidak dapat terhubung ke server. Coba lagi sebentar lagi.");
+      return;
+    }
+
+    if (ok) {
+      try { sessionStorage.setItem(KEY, JSON.stringify({ user: u, at: Date.now() })); } catch (_) {}
+      busy(true, "Masuk");
+      location.href = DASHBOARD_URL;
+      return;
+    }
+
+    // Pesan sengaja umum agar tidak membocorkan mana yang salah
+    fails++;
+    pass.value = "";
+    shake();
+    if (fails >= MAX_TRIES) { lock(); return; }
+    busy(false);
+    setError("Username atau password salah. Percobaan " + fails + " dari " + MAX_TRIES + ".", "both");
+    pass.focus();
+  });
+
+  user.addEventListener("input", () => { if (err.textContent && !btn.disabled) setError(""); });
+  pass.addEventListener("input", () => { if (err.textContent && !btn.disabled) setError(""); });
+
+  // Tampilkan / sembunyikan password
+  $("#eye").addEventListener("click", () => {
+    const show = pass.type === "password";
+    pass.type = show ? "text" : "password";
+    $("#eye").setAttribute("aria-label", show ? "Sembunyikan password" : "Tampilkan password");
+    $(".e-show").hidden = show;
+    $(".e-hide").hidden = !show;
+    pass.focus();
+  });
+
+  // Peringatan Caps Lock
+  const caps = $("#caps");
+  const capsCheck = (e) => { caps.hidden = !(e.getModifierState && e.getModifierState("CapsLock")); };
+  pass.addEventListener("keydown", capsCheck);
+  pass.addEventListener("keyup", capsCheck);
+  pass.addEventListener("blur", () => { caps.hidden = true; });
+
+  $("#forgot").addEventListener("click", (e) => {
+    e.preventDefault();
+    toast("Reset password belum tersedia. Hubungi super admin untuk bantuan.");
+  });
+
+  window.addEventListener("pageshow", (e) => { if (e.persisted) busy(false); });
+  user.focus();
+})();

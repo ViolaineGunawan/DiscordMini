@@ -25,9 +25,12 @@
   if (!name) name = params.get("u") || "";
   if (!room || validateUsername(name)) { location.replace("index.html"); return; }
   try { sessionStorage.setItem(KEY_SESSION, JSON.stringify({ room: room.id, username: name })); } catch (_) {}
-  history.replaceState(null, "", location.pathname + "?id=" + encodeURIComponent(room.id));
+  const fromAdmin = params.get("from") === "admin"; // dibuka dari dashboard admin
+  history.replaceState(null, "", location.pathname + "?id=" + encodeURIComponent(room.id) + (fromAdmin ? "&from=admin" : ""));
   document.title = "Call · " + room.name + " — Discord Mini";
-  const BACK = "room.html?id=" + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
+  const BACK = fromAdmin
+    ? "../pages/dashboard.html?room=" + encodeURIComponent(room.id)
+    : "../pages/room.html?id=" + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
 
   /* ---------- Helpers ---------- */
   function el(tag, cls, text) {
