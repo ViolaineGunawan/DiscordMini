@@ -2,9 +2,12 @@
 // msgactions.js
 /* Menu titik 3 (Select / Edit / Delete) untuk pesan milik sendiri.
    Dipakai oleh room.js dan dashboard.js. Panggilan ke server ada di callback onEdit / onDelete. */
+
 const MsgActions = (() => {
   "use strict";
+
   const ICON_DOTS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+
   let cfg, menuEl, menuRow = null, menuBtn = null, barEl, barCount, barDel;
   let selecting = false, dlgOpen = false;
   const selected = new Set();
@@ -48,11 +51,7 @@ const MsgActions = (() => {
       const no = el("button", "btn-ghost", "Cancel");
       no.type = "button";
 
-      const ok = el(
-        "button",
-        o.danger ? "btn-danger" : "btn-primary",
-        o.yes
-      );
+      const ok = el("button", o.danger ? "btn-danger" : "btn-primary", o.yes);
       ok.type = "button";
 
       act.append(no, ok);
@@ -69,9 +68,7 @@ const MsgActions = (() => {
         modal.classList.add("open");
         (ta || ok).focus();
 
-        if (ta) {
-          ta.setSelectionRange(ta.value.length, ta.value.length);
-        }
+        if (ta) ta.setSelectionRange(ta.value.length, ta.value.length);
       });
 
       const close = (res) => {
@@ -96,9 +93,7 @@ const MsgActions = (() => {
           return;
         }
 
-        close({
-          value: ta ? ta.value.trim() : null
-        });
+        close({ value: ta ? ta.value.trim() : null });
       };
 
       const onKey = (e) => {
@@ -106,11 +101,7 @@ const MsgActions = (() => {
           e.preventDefault();
           e.stopPropagation();
           close(null);
-        } else if (
-          e.key === "Enter" &&
-          ta &&
-          (e.ctrlKey || e.metaKey)
-        ) {
+        } else if (e.key === "Enter" && ta && (e.ctrlKey || e.metaKey)) {
           e.preventDefault();
           submit();
         } else if (e.key === "Tab") {
@@ -129,7 +120,6 @@ const MsgActions = (() => {
       };
 
       document.addEventListener("keydown", onKey, true);
-
       no.addEventListener("click", () => close(null));
       bg.addEventListener("click", () => close(null));
       ok.addEventListener("click", submit);
@@ -154,7 +144,6 @@ const MsgActions = (() => {
     if (!row || (name && row.dataset.name !== name)) return false;
 
     const t = row.querySelector(".txt, .caption");
-
     if (!t) return false;
 
     t.textContent = text;
@@ -181,7 +170,6 @@ const MsgActions = (() => {
 
   async function openEdit(row) {
     const t = row.querySelector(".txt, .caption");
-
     if (!t) return;
 
     const res = await dialog({
@@ -193,7 +181,6 @@ const MsgActions = (() => {
     if (!res || res.value === t.textContent) return;
 
     applyEdit(row.dataset.id, res.value, row.dataset.name);
-
     cfg.onEdit(row.dataset.id, res.value);
   }
 
@@ -231,33 +218,27 @@ const MsgActions = (() => {
     else selected.delete(id);
 
     row.classList.toggle("selected", on);
-
     updateBar();
   }
 
   function enterSelect(row) {
     selecting = true;
-
     cfg.stream.classList.add("selecting");
     barEl.classList.add("show");
-
     toggle(row, true);
   }
 
   function exitSelect() {
     selecting = false;
-
     cfg.stream.classList.remove("selecting");
     barEl.classList.remove("show");
 
     selected.forEach((id) => {
       const r = rowById(id);
-
       if (r) r.classList.remove("selected");
     });
 
     selected.clear();
-
     updateBar();
   }
 
@@ -267,32 +248,21 @@ const MsgActions = (() => {
 
     menuRow = row;
     menuBtn = btn;
-
     btn.setAttribute("aria-expanded", "true");
 
-    menuEl.querySelector('[data-act="edit"]').disabled =
-      row.dataset.editable !== "1";
-
+    menuEl.querySelector('[data-act="edit"]').disabled = row.dataset.editable !== "1";
     menuEl.hidden = false;
 
     const r = btn.getBoundingClientRect();
     const w = menuEl.offsetWidth;
     const h = menuEl.offsetHeight;
-
-    const left = Math.min(
-      Math.max(8, r.right - w),
-      innerWidth - w - 8
-    );
+    const left = Math.min(Math.max(8, r.right - w), innerWidth - w - 8);
 
     let top = r.bottom + 6;
-
-    if (top + h > innerHeight - 8) {
-      top = Math.max(8, r.top - h - 6);
-    }
+    if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 6);
 
     menuEl.style.left = left + "px";
     menuEl.style.top = top + "px";
-
     menuEl.querySelector("button:not(:disabled)").focus();
   }
 
@@ -300,53 +270,41 @@ const MsgActions = (() => {
     if (!menuRow) return;
 
     const btn = menuBtn;
-
     menuRow = null;
     menuBtn = null;
-
     menuEl.hidden = true;
 
     if (btn) {
       btn.setAttribute("aria-expanded", "false");
-
-      if (focusBack && document.contains(btn)) {
-        btn.focus();
-      }
+      if (focusBack && document.contains(btn)) btn.focus();
     }
   }
 
   function decorate(row, opts) {
     const brow = row.querySelector(".brow");
-
     if (!brow) return;
 
     row.dataset.mine = "1";
     row.dataset.editable = opts && opts.editable ? "1" : "0";
 
     const b = el("button", "m-more");
-
     b.type = "button";
     b.setAttribute("aria-haspopup", "menu");
     b.setAttribute("aria-expanded", "false");
     b.setAttribute("aria-label", "Message actions");
-
     b.innerHTML = ICON_DOTS;
 
     b.addEventListener("click", (e) => {
       e.stopPropagation();
 
-      if (menuRow === row) {
-        closeMenu(true);
-      } else {
-        openMenu(row, b);
-      }
+      if (menuRow === row) closeMenu(true);
+      else openMenu(row, b);
     });
 
     brow.append(b);
 
     const c = el("span", "m-check");
     c.setAttribute("aria-hidden", "true");
-
     row.append(c);
   }
 
@@ -357,24 +315,16 @@ const MsgActions = (() => {
     menuEl.setAttribute("role", "menu");
     menuEl.hidden = true;
 
-    [["select", "Select"], ["edit", "Edit"], ["delete", "Delete"]]
-      .forEach(([a, t]) => {
-        const b = el(
-          "button",
-          a === "delete" ? "danger" : "",
-          t
-        );
-
-        b.type = "button";
-        b.setAttribute("role", "menuitem");
-        b.dataset.act = a;
-
-        menuEl.append(b);
-      });
+    [["select", "Select"], ["edit", "Edit"], ["delete", "Delete"]].forEach(([a, t]) => {
+      const b = el("button", a === "delete" ? "danger" : "", t);
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.dataset.act = a;
+      menuEl.append(b);
+    });
 
     menuEl.addEventListener("click", (e) => {
       const it = e.target.closest("[data-act]");
-
       if (!it || it.disabled || !menuRow) return;
 
       const row = menuRow;
@@ -395,7 +345,6 @@ const MsgActions = (() => {
 
     const label = el("span");
     barCount = el("b", null, "0");
-
     label.append(barCount, " selected");
 
     const cancel = el("button", "btn-ghost", "Cancel");
@@ -406,33 +355,23 @@ const MsgActions = (() => {
     barDel.disabled = true;
 
     cancel.addEventListener("click", exitSelect);
-
-    barDel.addEventListener("click", () => {
-      confirmDelete([...selected]);
-    });
+    barDel.addEventListener("click", () => confirmDelete([...selected]));
 
     barEl.append(label, cancel, barDel);
-
     document.body.append(barEl);
 
     cfg.stream.addEventListener("click", (e) => {
       if (!selecting) return;
 
       const row = e.target.closest(".msg");
-
       if (!row || row.dataset.mine !== "1") return;
 
       e.preventDefault();
-
       toggle(row);
     });
 
     document.addEventListener("pointerdown", (e) => {
-      if (
-        menuRow &&
-        !menuEl.contains(e.target) &&
-        !e.target.closest(".m-more")
-      ) {
+      if (menuRow && !menuEl.contains(e.target) && !e.target.closest(".m-more")) {
         closeMenu();
       }
     });
@@ -445,12 +384,7 @@ const MsgActions = (() => {
     });
 
     window.addEventListener("resize", () => closeMenu());
-
-    cfg.chat.addEventListener(
-      "scroll",
-      () => closeMenu(),
-      { passive: true }
-    );
+    cfg.chat.addEventListener("scroll", () => closeMenu(), { passive: true });
   }
 
   return {

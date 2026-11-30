@@ -1,4 +1,3 @@
-
 <!-- room.html -->
 <!DOCTYPE html>
 <html lang="en">
@@ -7,16 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Room — Discord Mini</title>
   <meta name="theme-color" content="#eef3ff">
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
   <link rel="stylesheet" href="../css/room.css">
 </head>
-
 <body>
-
   <!-- Gradient mesh atmosphere -->
   <div class="mesh" aria-hidden="true">
     <span class="blob b1"></span>
@@ -33,7 +28,6 @@
   </div>
 
   <div class="app">
-
     <!-- Navigation bar -->
     <header class="nav">
       <a class="brand" href="../index.html" aria-label="Discord Mini, back to room list">
@@ -52,7 +46,6 @@
             <circle cx="16" cy="11" r="1.3" fill="#1b2342" opacity=".75"/>
           </svg>
         </span>
-
         <span class="brand-text">
           <span class="brand-name">Discord Mini</span>
           <span class="online">
@@ -73,7 +66,6 @@
     <!-- Room header -->
     <section class="room-bar" aria-label="Room information">
       <div class="thumb" id="rThumb" aria-hidden="true"></div>
-
       <div class="r-text">
         <h1 id="rName">Loading…</h1>
         <p class="r-meta">
@@ -83,15 +75,8 @@
       </div>
 
       <div class="r-side">
-
-        <!-- Room Info Button (NEW) -->
-        <button
-          type="button"
-          class="icon-btn"
-          id="infoBtn"
-          aria-label="Room info"
-          title="Room info"
-        >
+        <!-- Room Info Button -->
+        <button type="button" class="icon-btn" id="infoBtn" aria-label="Room info" title="Room info">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9"/>
             <path d="M12 11v5M12 8h.01"/>
@@ -108,21 +93,13 @@
         </a>
 
         <!-- Voice Call -->
-        <button
-          type="button"
-          class="btn-call"
-          id="callBtn"
-          aria-haspopup="dialog"
-          aria-label="Start voice call"
-          title="Voice call"
-        >
+        <button type="button" class="btn-call" id="callBtn" aria-haspopup="dialog" aria-label="Start voice call" title="Voice call">
           <i class="pulse" id="callDot" aria-hidden="true" hidden></i>
           <span class="call-time" id="callTime" hidden>00:00</span>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M22 16.920v3a2 2 0 0 1-2.180 2 19.790 19.790 0 0 1-8.630-3.070 19.500 19.500 0 0 1-6-6 19.790 19.790 0 0 1-3.070-8.670A2 2 0 0 1 4.110 2h3a2 2 0 0 1 2 1.720 12.840 12.840 0 0 0 .7 2.810 2 2 0 0 1-.45 2.110L8.090 9.910a16 16 0 0 0 6 6l1.270-1.270a2 2 0 0 1 2.110-.45 12.840 12.840 0 0 0 2.810.7A2 2 0 0 1 22 16.920z"/>
           </svg>
         </button>
-
       </div>
     </section>
 
@@ -134,15 +111,12 @@
     <!-- Message input -->
     <form class="composer" id="composer" autocomplete="off">
       <div class="composer-in">
-
         <div class="pending" id="pending" hidden>
           <span class="p-thumb" id="pThumb" aria-hidden="true"></span>
-
           <span class="p-text">
             <b id="pName"></b>
             <small id="pSize"></small>
           </span>
-
           <button type="button" class="p-remove" id="pRemove" aria-label="Remove attachment">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18"/>
@@ -151,16 +125,8 @@
         </div>
 
         <div class="row">
-
           <input id="file" type="file" hidden>
-
-          <button
-            type="button"
-            class="icon-btn"
-            id="attach"
-            aria-label="Attach file, photo, or audio"
-            title="Attach file, photo, or audio"
-          >
+          <button type="button" class="icon-btn" id="attach" aria-label="Attach file, photo, or audio" title="Attach file, photo, or audio">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21.440 11.050l-9.190 9.190a6 6 0 0 1-8.490-8.490l9.190-9.190a4 4 0 0 1 5.660 5.660l-9.200 9.190a2 2 0 0 1-2.830-2.830l8.480-8.480"/>
             </svg>
@@ -174,19 +140,15 @@
               <path d="M9 5l7 7-7 7"/>
             </svg>
           </button>
-
         </div>
       </div>
     </form>
-
   </div>
 
   <!-- Popup Start / Join Call -->
   <div id="callModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>
-
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cTitle" aria-describedby="cDesc">
-
       <span class="orb dialog-orb dialog-orb-a" aria-hidden="true"></span>
       <span class="orb dialog-orb dialog-orb-b" aria-hidden="true"></span>
 
@@ -198,7 +160,6 @@
 
       <h2 id="cTitle">Start call?</h2>
       <p class="dlg-lead" id="cDesc"></p>
-
       <p class="live-info" id="cLive" hidden>
         <i class="pulse" aria-hidden="true"></i>
         <b id="cTime">00:00</b>
@@ -209,7 +170,6 @@
         <button type="button" class="btn-ghost" data-close id="cNo">No</button>
         <button type="button" class="btn-primary" id="cYes">Yes</button>
       </div>
-
     </div>
   </div>
 
@@ -222,6 +182,5 @@
   <script src="../js/callstore.js"></script>
   <script src="../js/msgactions.js"></script>
   <script src="../js/room.js"></script>
-
 </body>
 </html>

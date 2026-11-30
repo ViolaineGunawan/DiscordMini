@@ -14,7 +14,6 @@
 </head>
 <body>
   <a class="skip" href="#rooms">Skip to rooms</a>
-
   <!-- Gradient mesh atmosphere (fixed, shared by the whole site) -->
   <div class="mesh" aria-hidden="true">
     <span class="blob b1"></span>
@@ -22,18 +21,14 @@
     <span class="blob b3"></span>
     <span class="blob b4"></span>
     <span class="blob b5"></span>
-    <span class="grain"></span>
-  </div>
-
+    <span class="grain"></span></div>
   <div class="page">
     <!-- Iridescent 3D accents -->
     <div class="deco" aria-hidden="true">
       <span class="orb orb-a"></span>
       <span class="orb orb-b"></span>
       <span class="ring-wrap"><span class="ring"></span></span>
-      <span class="slab"></span>
-    </div>
-
+      <span class="slab"></span></div>
     <header class="site-header fade-up">
       <div class="bar glass">
         <a class="brand" href="index.html" aria-label="Discord Mini home">
@@ -59,11 +54,9 @@
         </a>
 
         <!-- Ganti href sesuai halaman login admin -->
-        <a class="btn-signin" href="pages/login.html">
-          Sign In
+        <a class="btn-signin" href="pages/login.html"> Sign In
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </a>
-      </div>
+        </a> </div>
     </header>
 
     <main class="wrap">
@@ -80,45 +73,33 @@
           <input id="q" type="search" placeholder="Search rooms by name" autocomplete="off" spellcheck="false" aria-controls="rooms">
           <button class="clear" type="button" hidden aria-label="Clear search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
-          <kbd aria-hidden="true">/</kbd>
-        </div>
-      </section>
+          </button><kbd aria-hidden="true">/</kbd></div></section>
 
       <div class="list-head fade-up" style="--d:.32s">
         <h2 class="eyebrow">Available rooms</h2>
-        <p id="count" aria-live="polite"></p>
-      </div>
-
+        <p id="count" aria-live="polite"></p></div>
       <ul id="rooms" class="rooms"></ul>
-
       <div id="empty" class="empty glass" hidden>
         <div class="empty-orb" aria-hidden="true"></div>
         <h3>No rooms found</h3>
         <p>Nothing matches <b id="emptyQ"></b>. Try a shorter keyword or check the spelling.</p>
-        <button type="button" class="btn-ghost" id="emptyClear">Clear search</button>
-      </div>
+        <button type="button" class="btn-ghost" id="emptyClear">Clear search</button></div>
     </main>
 
     <footer class="site-footer">
       <span>© <span id="year"></span> Discord Mini</span>
       <span>Visqya Pebriola Assyura &amp; Violaine Gunawan </span>
-    </footer>
-  </div>
+    </footer></div>
 
   <!-- Join room popup -->
   <div id="joinModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>
-
     <div class="dialog glass" role="dialog" aria-modal="true" aria-labelledby="joinTitle" aria-describedby="joinDesc">
       <span class="orb dialog-orb dialog-orb-a" aria-hidden="true"></span>
       <span class="orb dialog-orb dialog-orb-b" aria-hidden="true"></span>
-
       <!-- <button type="button" class="dlg-close" data-close aria-label="Tutup pop-up"> -->
       <button type="button" class="dlg-close" data-close aria-label="Close dialog">  
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-      </button>
-
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       <!-- Room yang dipilih -->
       <div class="room-chip">
         <div class="thumb sm" id="dThumb" aria-hidden="true"></div>
@@ -126,14 +107,12 @@
           <p class="chip-label">Join room</p>
           <p class="chip-name" id="dRoom"></p>
         </div>
-        <p class="chip-online"><i class="pulse" aria-hidden="true"></i><b id="dOnline"></b>&nbsp;online</p>
-      </div>
+        <p class="chip-online"><i class="pulse" aria-hidden="true"></i><b id="dOnline"></b>&nbsp;online</p></div>
 
       <!-- Langkah 1: isi username -->
       <div id="stepForm">
         <h2 id="joinTitle">Insert your <em>username</em>.</h2>
         <p class="dlg-lead" id="joinDesc">This name will be visible to other members while you're in the room.</p>
-
         <form id="joinForm" novalidate>
           <label class="field-label" for="username">Username</label>
           <div class="field" id="uField">
@@ -145,7 +124,6 @@
           </div>
           <p class="hint" id="uHint">3–20 characters: letters, numbers, periods, underscores, or hyphens.</p>
           <p class="error" id="uErr" role="alert"></p>
-
           <button class="btn-join btn-block" id="submitBtn" type="submit">
             <span class="spin" aria-hidden="true"></span>
             <span id="submitLabel">Join room</span>

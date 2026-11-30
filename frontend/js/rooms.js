@@ -7,18 +7,18 @@
    ========================================================== */
 
 const ROOMS = [
-  { id: "general-lounge", name: "General Lounge",    g: ["#cfe6ff", "#e3d4ff"], n: 142 },
-  { id: "gaming-night",   name: "Gaming Night",      g: ["#d8c8ff", "#ffd3e6"], n: 98 },
-  { id: "music-corner",   name: "Music Corner",      g: ["#ffd3e6", "#ffe6c9"], n: 76 },
-  { id: "study-hall",     name: "Study Hall",        g: ["#c9f3e4", "#cfe6ff"], n: 64 },
-  { id: "dev-talk",       name: "Dev Talk",          g: ["#cfe6ff", "#c9f3e4"], n: 57 },
-  { id: "anime-club",     name: "Anime Club",        g: ["#ffd3e6", "#d8c8ff"], n: 88 },
-  { id: "art-design",     name: "Art & Design",      g: ["#e3d4ff", "#c9f3e4"], n: 41 },
-  { id: "movie-club",     name: "Movie Club",        g: ["#ffe6c9", "#ffd3e6"], n: 52 },
-  { id: "fitness-crew",   name: "Fitness Crew",      g: ["#c9f3e4", "#fff1c9"], n: 33 },
-  { id: "language-swap",  name: "Language Exchange", g: ["#cfe6ff", "#d8c8ff"], n: 47 },
-  { id: "photo-walk",     name: "Photo Walk",        g: ["#e3d4ff", "#cfe6ff"], n: 29 },
-  { id: "late-night",     name: "Late Night Talks",  g: ["#d8c8ff", "#cfe6ff"], n: 71 },
+  { id: "general-lounge", name: "General Lounge", g: ["#cfe6ff", "#e3d4ff"], n: 142 },
+  { id: "gaming-night", name: "Gaming Night", g: ["#d8c8ff", "#ffd3e6"], n: 98 },
+  { id: "music-corner", name: "Music Corner", g: ["#ffd3e6", "#ffe6c9"], n: 76 },
+  { id: "study-hall", name: "Study Hall", g: ["#c9f3e4", "#cfe6ff"], n: 64 },
+  { id: "dev-talk", name: "Dev Talk", g: ["#cfe6ff", "#c9f3e4"], n: 57 },
+  { id: "anime-club", name: "Anime Club", g: ["#ffd3e6", "#d8c8ff"], n: 88 },
+  { id: "art-design", name: "Art & Design", g: ["#e3d4ff", "#c9f3e4"], n: 41 },
+  { id: "movie-club", name: "Movie Club", g: ["#ffe6c9", "#ffd3e6"], n: 52 },
+  { id: "fitness-crew", name: "Fitness Crew", g: ["#c9f3e4", "#fff1c9"], n: 33 },
+  { id: "language-swap", name: "Language Exchange", g: ["#cfe6ff", "#d8c8ff"], n: 47 },
+  { id: "photo-walk", name: "Photo Walk", g: ["#e3d4ff", "#cfe6ff"], n: 29 },
+  { id: "late-night", name: "Late Night Talks", g: ["#d8c8ff", "#cfe6ff"], n: 71 },
 ].map((r) => ({
   ...r,
   photo: r.photo || "https://picsum.photos/seed/dm-" + r.id + "/240/240",
@@ -58,9 +58,7 @@ function fillThumb(box, room) {
   img.alt = "";
   img.decoding = "async";
   img.referrerPolicy = "no-referrer";
-
   img.addEventListener("error", fallback, { once: true });
-
   img.src = room.photo;
   box.replaceChildren(img);
 }
@@ -146,43 +144,27 @@ function initialsOf(n) {
    ========================================================== */
 
 const ROOMS_KEY = "discordmini:rooms";
+
 (function loadSavedRooms() {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem(ROOMS_KEY) || "null"
-    );
-
+    const saved = JSON.parse(localStorage.getItem(ROOMS_KEY) || "null");
     if (!Array.isArray(saved)) return;
 
     const names = (a) => (
       Array.isArray(a)
-        ? a.filter(
-            (x) =>
-              typeof x === "string" &&
-              !validateUsername(x)
-          ).slice(0, 200)
+        ? a.filter((x) => typeof x === "string" && !validateUsername(x)).slice(0, 200)
         : undefined
     );
 
-    const ts = (v) => (
-      Number.isFinite(v) && v > 0 ? v : 0
-    );
-
+    const ts = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
     const out = [];
 
     for (const r of saved) {
-      if (
-        !r ||
-        typeof r.id !== "string" ||
-        !/^[a-z0-9-]{1,60}$/.test(r.id)
-      ) {
+      if (!r || typeof r.id !== "string" || !/^[a-z0-9-]{1,60}$/.test(r.id)) {
         continue;
       }
 
-      if (
-        typeof r.name !== "string" ||
-        !r.name.trim()
-      ) {
+      if (typeof r.name !== "string" || !r.name.trim()) {
         continue;
       }
 
@@ -200,50 +182,23 @@ const ROOMS_KEY = "discordmini:rooms";
 
       out.push({
         id: r.id,
-
         name: r.name.trim().slice(0, 40),
-
-        desc:
-          typeof r.desc === "string"
-            ? r.desc.trim().slice(0, 200)
-            : "",
-
+        desc: typeof r.desc === "string" ? r.desc.trim().slice(0, 200) : "",
         active: r.active !== false,
-
         createdAt: ts(r.createdAt),
-
         updatedAt: ts(r.updatedAt),
-
-        updatedBy:
-          typeof r.updatedBy === "string"
-            ? r.updatedBy.slice(0, 40)
-            : "",
-
-        g: okG
-          ? r.g
-          : ["#cfe6ff", "#e3d4ff"],
-
-        n: Number.isFinite(r.n)
-          ? Math.max(0, Math.floor(r.n))
-          : 0,
-
-        photo:
-          r.photo === ""
-            ? ""
-            : (
-                okPhoto
-                  ? r.photo
-                  : "https://picsum.photos/seed/dm-" + r.id + "/240/240"
-              ),
-
+        updatedBy: typeof r.updatedBy === "string" ? r.updatedBy.slice(0, 40) : "",
+        g: okG ? r.g : ["#cfe6ff", "#e3d4ff"],
+        n: Number.isFinite(r.n) ? Math.max(0, Math.floor(r.n)) : 0,
+        photo: r.photo === ""
+          ? ""
+          : (okPhoto ? r.photo : "https://picsum.photos/seed/dm-" + r.id + "/240/240"),
         admins: names(r.admins),
-
         members: names(r.members),
       });
     }
 
     ROOMS.splice(0, ROOMS.length, ...out);
-
   } catch (_) {
     /* Corrupted data or blocked storage:
        keep the default room data. */
@@ -281,7 +236,6 @@ async function loadRoomsFromApi() {
         status_aktif: true,
       },
     ];
-
   } else {
     const res = await fetch(API_BASE_URL + "/rooms");
 
@@ -308,27 +262,12 @@ async function loadRoomsFromApi() {
   const rooms = data.map((r) => {
     const id = String(r.room_id);
 
-    return {
-      id,
-
-      name: r.nama_room,
-
-      desc: r.deskripsi || "",
-
-      active: r.status_aktif !== false,
-
+    return {id, name: r.nama_room, desc: r.deskripsi || "", active: r.status_aktif !== false,
       createdAt: Date.parse(r.dibuat_pada || "") || 0,
-
       updatedAt: Date.parse(r.diubah_pada || "") || 0,
-
       updatedBy: r.diubah_oleh || "",
-
       g: grads[Number(id) % grads.length] || grads[0],
-
-      n: Number.isFinite(r.jumlah_online)
-        ? r.jumlah_online
-        : 0,
-
+      n: Number.isFinite(r.jumlah_online) ? r.jumlah_online : 0,
       photo: r.foto_url || "",
     };
   });
@@ -336,10 +275,7 @@ async function loadRoomsFromApi() {
   ROOMS.splice(0, ROOMS.length, ...rooms);
 
   try {
-    localStorage.setItem(
-      ROOMS_KEY,
-      JSON.stringify(ROOMS)
-    );
+    localStorage.setItem(ROOMS_KEY, JSON.stringify(ROOMS));
   } catch (_) {
     /* Storage unavailable. */
   }

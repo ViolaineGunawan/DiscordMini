@@ -29,19 +29,11 @@
   animation: rise 0.9s var(--ease) both;
 }
 
-.login-card.shake {
-  animation: shake 0.45s var(--ease);
-}
+.login-card.shake { animation: shake 0.45s var(--ease); }
 
 @keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(22px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes shake {
@@ -85,14 +77,8 @@
   text-align: left;
 }
 
-.fg {
-  display: flex;
-  flex-direction: column;
-}
-
-.fg + .fg {
-  margin-top: 18px;
-}
+.fg { display: flex; flex-direction: column; }
+.fg + .fg { margin-top: 18px; }
 
 .fg label {
   margin: 0 4px 9px;
@@ -135,9 +121,7 @@
   font-weight: 600;
 }
 
-.field input:focus-visible {
-  outline: none;
-}
+.field input:focus-visible { outline: none; }
 
 .field input::placeholder {
   color: #6a7392;
@@ -163,9 +147,7 @@
   transform: scale(1.08);
 }
 
-.eye svg[hidden] {
-  display: none;
-}
+.eye svg[hidden] { display: none; }
 
 .fg-row {
   display: flex;
@@ -182,13 +164,11 @@
   color: #8a5a00;
 }
 
-.caps[hidden] {
-  display: none;
-}
+.caps[hidden] { display: none; }
 
 .error {
   min-height: 22px;
-  margin: 14px 4px 14px;
+  margin: 14px 4px;
   font-size: 13.5px;
   font-weight: 600;
   color: #b3304f;
@@ -223,27 +203,15 @@
   animation: spin 0.7s linear infinite;
 }
 
-.btn-block.is-loading .spin {
-  display: inline-block;
-}
+.btn-block.is-loading .spin { display: inline-block; }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
+@keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 520px) {
   .login-card {
     padding: 32px 22px 26px;
     border-radius: 30px;
   }
-
-  .login-card h1 {
-    font-size: 19px;
-  }
-
-  .field {
-    height: 56px;
-  }
+  .login-card h1 { font-size: 19px; }
+  .field { height: 56px; }
 }

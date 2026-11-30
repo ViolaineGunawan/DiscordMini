@@ -1,4 +1,3 @@
-
 <!-- call.html -->
 <!DOCTYPE html>
 <html lang="en">
@@ -13,9 +12,7 @@
   <link rel="stylesheet" href="../css/room.css">
   <link rel="stylesheet" href="../css/call.css">
 </head>
-
 <body class="call-page">
-
   <!-- Gradient mesh atmosphere -->
   <div class="mesh" aria-hidden="true">
     <span class="blob b1"></span>
@@ -32,7 +29,6 @@
   </div>
 
   <div class="app">
-
     <!-- Navigation bar -->
     <header class="nav">
       <a class="brand" href="../index.html" aria-label="Discord Mini, back to room list">
@@ -51,7 +47,6 @@
             <circle cx="16" cy="11" r="1.300" fill="#1b2342" opacity=".75"/>
           </svg>
         </span>
-
         <span class="brand-text">
           <span class="brand-name">Discord Mini</span>
           <span class="online">
@@ -73,7 +68,6 @@
     <!-- Room header -->
     <section class="room-bar" aria-label="Room information">
       <div class="thumb" id="rThumb" aria-hidden="true"></div>
-
       <div class="r-text">
         <h1 id="rName">Loading…</h1>
         <p class="r-meta">
@@ -81,7 +75,6 @@
           <b id="rMembers">0</b>&nbsp;online
         </p>
       </div>
-
       <div class="r-side">
         <span class="timer-chip" role="timer" aria-label="Call duration">
           <i class="pulse" aria-hidden="true"></i>
@@ -92,10 +85,8 @@
 
     <!-- Main call layout -->
     <main class="grid">
-
       <!-- Left panel: My call -->
       <section class="panel stage" aria-label="Your call">
-
         <div class="me-area">
           <div class="big-av" id="bigAv" aria-hidden="true"></div>
           <h2 id="bigName"></h2>
@@ -106,19 +97,16 @@
         </div>
 
         <div class="controls">
-
           <button type="button" class="ctl" id="muteBtn">
             <svg class="i-on" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/>
               <path d="M19 11a7 7 0 0 1-14 0M12 18v3"/>
             </svg>
-
             <svg class="i-off" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
               <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/>
               <path d="M19 11a7 7 0 0 1-14 0M12 18v3"/>
               <path d="M4 4l16 16"/>
             </svg>
-
             <span id="muteLabel">Mute</span>
           </button>
 
@@ -126,10 +114,8 @@
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: rotate(135deg)">
               <path d="M22 16.920v3a2 2 0 0 1-2.180 2 19.790 19.790 0 0 1-8.630-3.070 19.500 19.500 0 0 1-6-6 19.790 19.790 0 0 1-3.070-8.670A2 2 0 0 1 4.110 2h3a2 2 0 0 1 2 1.720 12.840 12.840 0 0 0 .7 2.810 2 2 0 0 1-.45 2.110L8.090 9.910a16 16 0 0 0 6 6l1.270-1.270a2 2 0 0 1 2.110-.45 12.840 12.840 0 0 0 2.810.7A2 2 0 0 1 22 16.920z"/>
             </svg>
-
             <span id="endLabel">End Call</span>
           </button>
-
         </div>
       </section>
 
@@ -142,7 +128,6 @@
           </h2>
           <span class="count-pill soft" id="inCount2">1</span>
         </header>
-
         <ul class="ulist" id="inList"></ul>
       </section>
 
@@ -155,25 +140,21 @@
           </h2>
           <span class="count-pill soft" id="callingCount2">0</span>
         </header>
-
         <ul class="ulist" id="callList"></ul>
       </section>
-
     </main>
   </div>
 
   <!-- Call actions menu -->
   <div class="menu" id="menu" role="menu" aria-label="Call actions" hidden>
-    <button type="button" role="menuitem" data-act="invite">
-      Invite to Call
-    </button>
+    <button type="button" role="menuitem" data-act="invite">Invite to Call</button>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <!-- JavaScript -->
   <script src="../js/rooms.js"></script>
   <script src="../js/callstore.js"></script>
   <script src="../js/call.js"></script>
-
 </body>
 </html>

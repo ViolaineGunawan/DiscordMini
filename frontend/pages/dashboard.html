@@ -1,3 +1,4 @@
+<!-- dashboard.html -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,14 +7,15 @@
   <title>Admin Dashboard — Discord Mini</title>
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#eef3ff">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
   <link rel="stylesheet" href="../css/room.css">
   <link rel="stylesheet" href="../css/dashboard.css">
 </head>
 <body class="dash-page">
-  <!-- Gradient mesh atmosphere -->
   <div class="mesh" aria-hidden="true">
     <span class="blob b1"></span>
     <span class="blob b2"></span>
@@ -22,14 +24,13 @@
     <span class="blob b5"></span>
     <span class="grain"></span>
   </div>
+
   <div class="deco" aria-hidden="true">
     <span class="orb orb-a"></span>
     <span class="orb orb-b"></span>
   </div>
 
   <div class="app">
-
-    <!-- Navigation bar -->
     <header class="nav">
       <a class="brand" href="../index.html" aria-label="Discord Mini, go to homepage">
         <span class="logo">
@@ -52,6 +53,7 @@
           <span class="online"><i class="pulse" aria-hidden="true"></i><b id="totalOnline">0</b>&nbsp;online now</span>
         </span>
       </a>
+
       <div class="nav-actions">
         <button type="button" class="btn-user" id="profileBtn" aria-haspopup="dialog" aria-label="Account settings" title="Account settings">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
@@ -63,10 +65,7 @@
       </div>
     </header>
 
-    <!-- Three panels -->
     <main class="dash" id="dash">
-
-      <!-- Panel 1: room selection -->
       <nav class="panel rail" aria-label="Room list">
         <ul class="rail-list" id="railList"></ul>
         <button type="button" class="rail-add" id="addRoom" aria-label="Create a new room" title="Create a new room">
@@ -74,7 +73,6 @@
         </button>
       </nav>
 
-      <!-- Panel 2: room information -->
       <aside class="panel info" id="infoPanel" aria-label="Room information">
         <button type="button" class="info-back" id="infoBack">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -94,7 +92,9 @@
             <h3 class="sec-title" id="admTitle">Admin</h3>
             <ul class="plist" id="adminList"></ul>
           </section>
+
           <hr class="sep">
+
           <section aria-labelledby="memTitle">
             <h3 class="sec-title" id="memTitle">Members <span class="count-pill soft" id="memCount">0</span></h3>
             <ul class="plist" id="memList"></ul>
@@ -113,7 +113,6 @@
         </div>
       </aside>
 
-      <!-- Panel 3: conversation -->
       <section class="panel chat-panel" id="chatPanel" aria-label="Room conversation">
         <header class="chat-head">
           <div class="thumb" id="cThumb" aria-hidden="true"></div>
@@ -143,6 +142,7 @@
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
             </button>
           </div>
+
           <div class="row">
             <input id="file" type="file" hidden>
             <button type="button" class="icon-btn" id="attach" aria-label="Attach file, photo, or audio" title="Attach file, photo, or audio">
@@ -157,29 +157,26 @@
         </form>
       </section>
 
-      <!-- Placeholder before a room is selected -->
       <section class="panel empty-panel pick-panel" id="pickPanel" aria-live="polite">
         <span class="empty-orb" aria-hidden="true"></span>
         <h2>Select a room</h2>
         <p>Pick a room from the list to see its details and read the conversation.</p>
       </section>
 
-      <!-- Empty state when no room exists -->
       <section class="panel empty-panel" id="emptyPanel" hidden>
         <span class="empty-orb" aria-hidden="true"></span>
         <h2>No rooms yet</h2>
         <p>Create your first room to start managing members and conversations.</p>
         <button type="button" class="btn-primary" id="emptyAdd">Create room</button>
       </section>
-    </main>
-  </div>
+    </main></div>
 
-  <!-- Modal: create / edit room -->
   <div id="roomModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>
     <div class="dialog form" role="dialog" aria-modal="true" aria-labelledby="rmTitle">
       <h2 id="rmTitle">Create a new room</h2>
       <p class="dlg-lead" id="rmLead">Add a name, description, and photo to make this room easy to recognize.</p>
+
       <form id="roomForm" novalidate>
         <div class="photo-pick">
           <div class="thumb xl" id="rmPreview" aria-hidden="true"></div>
@@ -194,33 +191,22 @@
           </div>
           <input type="file" id="rmFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
         </div>
-
         <label class="flabel" for="rmName">Room name</label>
         <div class="field"><input id="rmName" type="text" maxlength="40" placeholder="example: Music Corner" autocomplete="off" required></div>
-
         <label class="flabel" for="rmDesc">Description</label>
         <div class="field area"><textarea id="rmDesc" rows="3" maxlength="200" placeholder="What is this room about?"></textarea></div>
-
         <div class="room-meta" id="rmMeta" hidden>
           <p>Created: <b id="rmCreated">—</b></p>
-          <p>Last edited: <b id="rmEdited">—</b></p>
-        </div>
-
+          <p>Last edited: <b id="rmEdited">—</b></p></div>
         <div class="switch-row">
           <div><b>Room status</b><small id="rmStateText">Active — visible to everyone</small></div>
-          <button type="button" class="switch" id="rmActive" role="switch" aria-checked="true" aria-label="Room active"><span class="knob"></span></button>
-        </div>
-
+          <button type="button" class="switch" id="rmActive" role="switch" aria-checked="true" aria-label="Room active"><span class="knob"></span></button></div>
         <p class="error" id="rmErr" role="alert"></p>
         <div class="dlg-actions">
           <button type="button" class="btn-ghost" data-close>Cancel</button>
           <button type="submit" class="btn-primary" id="rmSave">Create room</button>
-        </div>
-      </form>
-    </div>
-  </div>
+        </div></form></div></div>
 
-  <!-- Modal: permanently delete room -->
   <div id="delModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>
     <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlTitle" aria-describedby="dlDesc">
@@ -232,11 +218,8 @@
       <div class="dlg-actions">
         <button type="button" class="btn-ghost" data-close id="dlNo">Cancel</button>
         <button type="button" class="btn-danger" id="dlYes">Delete permanently</button>
-      </div>
-    </div>
-  </div>
+      </div></div></div>
 
-  <!-- Modal: admin account settings -->
   <div id="profileModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>
     <div class="dialog form" role="dialog" aria-modal="true" aria-labelledby="pfTitle">
@@ -254,11 +237,8 @@
           <button type="button" class="btn-ghost" data-close>Cancel</button>
           <button type="submit" class="btn-primary" id="pfSave">Save changes</button>
         </div>
-      </form>
-    </div>
-  </div>
+      </form></div></div>
 
-  <!-- Modal: start / join call -->
   <div id="callModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cTitle" aria-describedby="cDesc">
@@ -271,12 +251,8 @@
       <div class="dlg-actions">
         <button type="button" class="btn-ghost" data-close id="cNo">No</button>
         <button type="button" class="btn-primary" id="cYes">Yes</button>
-      </div>
-    </div>
-  </div>
-
+      </div></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
   <script src="../js/config.js"></script>
   <script src="../js/rooms.js"></script>
   <script src="../js/callstore.js"></script>

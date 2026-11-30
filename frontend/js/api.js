@@ -1,4 +1,3 @@
-
 // api.js
 /* ==========================================================
    Discord Mini — API Communication
@@ -13,7 +12,6 @@ const DiscordApi = (() => {
 
   const KEY_TOKEN = "discord_mini_client_token";
   const KEY_USER = "discord_mini_username";
-
   const MOCK_TAKEN = ["admin", "sia", "andi"];
 
   const MESSAGES = {
@@ -31,8 +29,7 @@ const DiscordApi = (() => {
       ? crypto.randomUUID()
       : String(Date.now()) + Math.random();
 
-  const isMock = () =>
-    typeof USE_MOCK !== "undefined" && USE_MOCK;
+  const isMock = () => typeof USE_MOCK !== "undefined" && USE_MOCK;
 
   const api = {
     socket: null,
@@ -46,11 +43,7 @@ const DiscordApi = (() => {
         const u = sessionStorage.getItem(KEY_USER);
         const t = sessionStorage.getItem(KEY_TOKEN);
 
-        if (
-          u &&
-          t &&
-          u.trim().toLowerCase() === username.trim().toLowerCase()
-        ) {
+        if (u && t && u.trim().toLowerCase() === username.trim().toLowerCase()) {
           return t;
         }
       } catch (_) {}
@@ -78,7 +71,6 @@ const DiscordApi = (() => {
 
     async request(path, options = {}) {
       const res = await fetch(API_BASE_URL + path, options);
-
       let data = {};
 
       try {
@@ -86,15 +78,9 @@ const DiscordApi = (() => {
       } catch (_) {}
 
       if (!res.ok) {
-        const error = new Error(
-          data.message ||
-          data.detail ||
-          MESSAGES.UNKNOWN
-        );
-
+        const error = new Error(data.message || data.detail || MESSAGES.UNKNOWN);
         error.status = res.status;
         error.code = data.code || "UNKNOWN";
-
         throw error;
       }
 
@@ -110,13 +96,8 @@ const DiscordApi = (() => {
 
       const u = username.trim();
 
-      if (!u) {
-        throw { code: "INVALID_USERNAME" };
-      }
-
-      if (MOCK_TAKEN.includes(u.toLowerCase())) {
-        throw { code: "USERNAME_TAKEN" };
-      }
+      if (!u) throw { code: "INVALID_USERNAME" };
+      if (MOCK_TAKEN.includes(u.toLowerCase())) throw { code: "USERNAME_TAKEN" };
 
       const cid = newId();
       const token = api.savedTokenFor(u) || newId();
@@ -127,12 +108,7 @@ const DiscordApi = (() => {
         room_id: Number(roomId),
         username: u,
         member_count: 1,
-        members: [
-          {
-            client_id: cid,
-            username: u,
-          },
-        ],
+        members: [{ client_id: cid, username: u }],
       };
     },
 
@@ -140,12 +116,10 @@ const DiscordApi = (() => {
       return new Promise((resolve, reject) => {
         let settled = false;
         let timer = null;
-
         const ws = new WebSocket(WS_BASE_URL + "/ws/chat");
 
         const fail = (code) => {
           if (settled) return;
-
           settled = true;
 
           if (timer) clearTimeout(timer);
@@ -154,22 +128,18 @@ const DiscordApi = (() => {
             ws.close();
           } catch (_) {}
 
-          reject({
-            code: code || "UNKNOWN",
-          });
+          reject({ code: code || "UNKNOWN" });
         };
 
         ws.onopen = () => {
-          ws.send(
-            JSON.stringify({
-              type: "join",
-              data: {
-                room_id: Number(roomId),
-                username: username.trim(),
-                client_token: api.savedTokenFor(username),
-              },
-            })
-          );
+          ws.send(JSON.stringify({
+            type: "join",
+            data: {
+              room_id: Number(roomId),
+              username: username.trim(),
+              client_token: api.savedTokenFor(username),
+            },
+          }));
         };
 
         ws.onmessage = (e) => {
@@ -185,11 +155,9 @@ const DiscordApi = (() => {
 
           if (msg.type === "joined") {
             settled = true;
-
             if (timer) clearTimeout(timer);
 
             api.socket = ws;
-
             const info = msg.data;
 
             if (info.client_token) {
@@ -207,9 +175,7 @@ const DiscordApi = (() => {
           if (!settled) fail("NETWORK");
         };
 
-        timer = setTimeout(() => {
-          fail("NETWORK");
-        }, 8000);
+        timer = setTimeout(() => fail("NETWORK"), 8000);
       });
     },
 
@@ -229,13 +195,7 @@ const DiscordApi = (() => {
 
       if (api.socket) {
         try {
-          api.socket.send(
-            JSON.stringify({
-              type: "leave",
-              data: {},
-            })
-          );
-
+          api.socket.send(JSON.stringify({ type: "leave", data: {} }));
           api.socket.close();
         } catch (_) {}
 
@@ -254,8 +214,7 @@ const DiscordApi = (() => {
       if (isMock()) {
         await new Promise((r) => setTimeout(r, 300));
 
-        const ago = (min) =>
-          new Date(Date.now() - min * 60000).toISOString();
+        const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
 
         return {
           items: [
@@ -300,22 +259,16 @@ const DiscordApi = (() => {
               files: [],
             },
           ],
-
           has_more: false,
           next_before_id: null,
         };
       }
 
       return api.request(
-        "/rooms/" +
-          encodeURIComponent(roomId) +
-          "/messages?limit=" +
-          encodeURIComponent(limit),
+        "/rooms/" + encodeURIComponent(roomId) + "/messages?limit=" + encodeURIComponent(limit),
         {
           method: "GET",
-          headers: {
-            "X-Client-Token": token,
-          },
+          headers: { "X-Client-Token": token },
         }
       );
     },
@@ -340,19 +293,14 @@ const DiscordApi = (() => {
       }
 
       return api.request(
-        "/rooms/" +
-          encodeURIComponent(roomId) +
-          "/messages/" +
-          encodeURIComponent(messageId),
+        "/rooms/" + encodeURIComponent(roomId) + "/messages/" + encodeURIComponent(messageId),
         {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
             "X-Client-Token": token,
           },
-          body: JSON.stringify({
-            isi_pesan: text,
-          }),
+          body: JSON.stringify({ isi_pesan: text }),
         }
       );
     },
@@ -375,15 +323,10 @@ const DiscordApi = (() => {
       }
 
       return api.request(
-        "/rooms/" +
-          encodeURIComponent(roomId) +
-          "/messages/" +
-          encodeURIComponent(messageId),
+        "/rooms/" + encodeURIComponent(roomId) + "/messages/" + encodeURIComponent(messageId),
         {
           method: "DELETE",
-          headers: {
-            "X-Client-Token": token,
-          },
+          headers: { "X-Client-Token": token },
         }
       );
     },
@@ -396,9 +339,7 @@ const DiscordApi = (() => {
       const results = [];
 
       for (const id of messageIds) {
-        results.push(
-          await api.deleteMessage(roomId, id, token)
-        );
+        results.push(await api.deleteMessage(roomId, id, token));
       }
 
       return results;
@@ -429,12 +370,10 @@ const DiscordApi = (() => {
       try {
         return await api.request("/auth/me", {
           method: "PATCH",
-
           headers: {
             "Content-Type": "application/json",
             Authorization: "Bearer " + (adminToken || ""),
           },
-
           body: JSON.stringify({
             username: body.username,
             current_password: body.current_password,
@@ -450,9 +389,7 @@ const DiscordApi = (() => {
           throw new Error("That username is already taken.");
         }
 
-        throw new Error(
-          "Could not update your account. Please try again."
-        );
+        throw new Error("Could not update your account. Please try again.");
       }
     },
 

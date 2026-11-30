@@ -18,7 +18,6 @@
   const LOGIN_URL = API_BASE_URL + "/auth/login";
   const DASHBOARD_URL = "dashboard.html";
   const KEY = "discordmini:admin";
-
   const MAX_TRIES = 5;
   const LOCK_SECONDS = 30;
 
@@ -28,9 +27,7 @@
   const fUser = $("#fUser"), fPass = $("#fPass");
   const err = $("#lErr"), btn = $("#lBtn"), label = $("#lLabel");
 
-  $("#totalOnline").textContent = formatNumber(
-    ROOMS.reduce((s, r) => s + r.n, 0)
-  );
+  $("#totalOnline").textContent = formatNumber(ROOMS.reduce((s, r) => s + r.n, 0));
 
   // Sudah masuk → langsung ke dashboard
   try {
@@ -48,35 +45,16 @@
     toastEl.textContent = t;
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(
-      () => toastEl.classList.remove("show"),
-      3200
-    );
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
   }
 
   /* ---------- Helpers ---------- */
   function setError(msg, which) {
     err.textContent = msg || "";
-
-    fUser.classList.toggle(
-      "invalid",
-      which === "user" || which === "both"
-    );
-
-    fPass.classList.toggle(
-      "invalid",
-      which === "pass" || which === "both"
-    );
-
-    user.setAttribute(
-      "aria-invalid",
-      String(which === "user" || which === "both")
-    );
-
-    pass.setAttribute(
-      "aria-invalid",
-      String(which === "pass" || which === "both")
-    );
+    fUser.classList.toggle("invalid", which === "user" || which === "both");
+    fPass.classList.toggle("invalid", which === "pass" || which === "both");
+    user.setAttribute("aria-invalid", String(which === "user" || which === "both"));
+    pass.setAttribute("aria-invalid", String(which === "pass" || which === "both"));
   }
 
   function shake() {
@@ -114,17 +92,12 @@
     // MODE ASLI: ke backend
     const res = await fetch(LOGIN_URL, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password })
     });
 
     if (res.ok) return await res.json();
-
-    if (res.status === 401 || res.status === 403) {
-      return null;
-    }
+    if (res.status === 401 || res.status === 403) return null;
 
     throw new Error("server");
   }
@@ -135,7 +108,6 @@
 
   function lock() {
     let left = LOCK_SECONDS;
-
     busy(true);
 
     const tick = () => {
@@ -147,10 +119,7 @@
         return;
       }
 
-      setError(
-        "Too many attempts. Try again in " + left + " seconds."
-      );
-
+      setError("Too many attempts. Try again in " + left + " seconds.");
       left--;
     };
 
@@ -161,7 +130,6 @@
   /* ---------- Events ---------- */
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-
     if (btn.disabled) return;
 
     const u = user.value.trim();
@@ -197,23 +165,18 @@
       result = await authenticate(u, p);
     } catch (_) {
       busy(false);
-      setError(
-        "Unable to connect to the server. Please try again later."
-      );
+      setError("Unable to connect to the server. Please try again later.");
       return;
     }
 
     if (result) {
       try {
-        sessionStorage.setItem(
-          KEY,
-          JSON.stringify({
-            user: result.username,
-            token: result.access_token,
-            expiresAt: Date.now() + result.expires_in * 1000,
-            at: Date.now()
-          })
-        );
+        sessionStorage.setItem(KEY, JSON.stringify({
+          user: result.username,
+          token: result.access_token,
+          expiresAt: Date.now() + result.expires_in * 1000,
+          at: Date.now()
+        }));
       } catch (_) {}
 
       busy(true, "Signing in..");
@@ -224,7 +187,6 @@
     // Pesan sengaja umum agar tidak membocorkan mana yang salah
     fails++;
     pass.value = "";
-
     shake();
 
     if (fails >= MAX_TRIES) {
@@ -233,45 +195,29 @@
     }
 
     busy(false);
-
     setError(
-      "Incorrect username or password. Attempt " +
-      fails +
-      " of " +
-      MAX_TRIES +
-      ".",
+      "Incorrect username or password. Attempt " + fails + " of " + MAX_TRIES + ".",
       "both"
     );
-
     pass.focus();
   });
 
   user.addEventListener("input", () => {
-    if (err.textContent && !btn.disabled) {
-      setError("");
-    }
+    if (err.textContent && !btn.disabled) setError("");
   });
 
   pass.addEventListener("input", () => {
-    if (err.textContent && !btn.disabled) {
-      setError("");
-    }
+    if (err.textContent && !btn.disabled) setError("");
   });
 
   // Tampilkan / sembunyikan password
   $("#eye").addEventListener("click", () => {
     const show = pass.type === "password";
-
     pass.type = show ? "text" : "password";
 
-    $("#eye").setAttribute(
-      "aria-label",
-      show ? "Hide password" : "Show password"
-    );
-
+    $("#eye").setAttribute("aria-label", show ? "Hide password" : "Show password");
     $(".e-show").hidden = show;
     $(".e-hide").hidden = !show;
-
     pass.focus();
   });
 
@@ -279,15 +225,11 @@
   const caps = $("#caps");
 
   const capsCheck = (e) => {
-    caps.hidden = !(
-      e.getModifierState &&
-      e.getModifierState("CapsLock")
-    );
+    caps.hidden = !(e.getModifierState && e.getModifierState("CapsLock"));
   };
 
   pass.addEventListener("keydown", capsCheck);
   pass.addEventListener("keyup", capsCheck);
-
   pass.addEventListener("blur", () => {
     caps.hidden = true;
   });
