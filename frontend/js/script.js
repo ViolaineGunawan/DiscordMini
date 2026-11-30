@@ -72,35 +72,6 @@ function read(kind, key) {
 }
 
 /* ---------- Room list ---------- */
-// function buildRoom(r, i, q, animate) {
-//   const li = el("li", "room glass" + (animate ? " rise" : ""));
-//   li.style.setProperty("--i", i);
-
-//   const thumb = el("div", "thumb");
-//   thumb.setAttribute("aria-hidden", "true");
-//   fillThumb(thumb, r);
-
-//   const info = el("div", "info");
-//   const h3 = el("h3");
-//   h3.append(highlight(r.name, q));
-//   const meta = el("p", "meta");
-//   const dot = el("i", "pulse");
-//   dot.setAttribute("aria-hidden", "true");
-//   const count = el("b", null, fmt(r.n));
-//   meta.append(dot, count, document.createTextNode(" online"));
-//   info.append(h3, meta);
-
-//   const btn = el("button", "btn-join", "Join");
-//   btn.type = "button";
-//   btn.setAttribute("aria-label", "Join " + r.name);
-//   btn.setAttribute("aria-haspopup", "dialog");
-//   btn.addEventListener("click", () => openJoin(r, btn));
-
-//   li.append(thumb, info, btn);
-//   refs.set(r.id, { count });
-//   return li;
-// }
-
 function buildRoom(r, i, q, animate) {
   const li = el("li", "room glass" + (animate ? " rise" : ""));
   li.style.setProperty("--i", i);
@@ -112,14 +83,12 @@ function buildRoom(r, i, q, animate) {
   const info = el("div", "info");
   const h3 = el("h3");
   h3.append(highlight(r.name, q));
-  info.append(h3);
-  if (r.desc) info.append(el("p", "desc", r.desc));
-
-  const online = el("p", "online-badge");
+  const meta = el("p", "meta");
   const dot = el("i", "pulse");
   dot.setAttribute("aria-hidden", "true");
   const count = el("b", null, fmt(r.n));
-  online.append(dot, count, el("span", "lbl", " online"));
+  meta.append(dot, count, document.createTextNode(" online"));
+  info.append(h3, meta);
 
   const btn = el("button", "btn-join", "Join");
   btn.type = "button";
@@ -127,16 +96,14 @@ function buildRoom(r, i, q, animate) {
   btn.setAttribute("aria-haspopup", "dialog");
   btn.addEventListener("click", () => openJoin(r, btn));
 
-  li.append(thumb, info, online, btn);
+  li.append(thumb, info, btn);
   refs.set(r.id, { count });
   return li;
-} 
+}
 
 function render(animate = false) {
   const q = input.value.trim();
-  // const items = q ? ROOMS.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : ROOMS;
-  const visible = ROOMS.filter((r) => r.active !== false);
-const items = q ? visible.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : visible;
+  const items = q ? ROOMS.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : ROOMS;
 
   refs = new Map();
   list.replaceChildren(...items.map((r, i) => buildRoom(r, i, q, animate)));
@@ -154,8 +121,7 @@ const items = q ? visible.filter((r) => r.name.toLowerCase().includes(q.toLowerC
 /* ---------- Online counts ---------- */
 function updateCounts() {
   let total = 0;
-  // for (const r of ROOMS) total += r.n;
-  for (const r of ROOMS) if (r.active !== false) total += r.n;
+  for (const r of ROOMS) total += r.n;
   totalEl.textContent = fmt(total);
   for (const r of ROOMS) {
     const ref = refs.get(r.id);
@@ -254,13 +220,21 @@ form.addEventListener("submit", (e) => {
   submitLabel.textContent = "Entering room";
 
   const room = activeRoom;
-  // TODO: kirim { room: room.id, username: name } ke server dan tunggu respons di sini.
-  setTimeout(() => {
-    store("local", KEY_NAME, name);
-    store("session", KEY_SESSION, JSON.stringify({ room: room.id, username: name }));
-    // "u" dipakai sebagai cadangan jika storage browser diblokir
-    location.href = ROOM_URL + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
-  }, 600);
+  DiscordApi.checkJoin(room.id, name)
+    .then(() => {
+      store("local", KEY_NAME, name);
+      store("session", KEY_SESSION, JSON.stringify({ room: room.id, username: name }));
+      // "u" dipakai sebagai cadangan jika storage browser diblokir
+      location.href = ROOM_URL + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
+    })
+    .catch((e) => {
+      resetSubmit();
+      setError(DiscordApi.errorMessage((e && e.code) || "UNKNOWN"));
+      dialog.classList.remove("shake");
+      void dialog.offsetWidth;
+      dialog.classList.add("shake");
+      uInput.focus();
+    });
 });
 
 uInput.addEventListener("input", () => {
@@ -322,6 +296,24 @@ window.addEventListener("scroll", () => {
   });
 }, { passive: true });
 
+/* ---------- Tampilkan error join (dari halaman room) ---------- */
+function showJoinError() {
+  const p = new URLSearchParams(location.search);
+  const code = p.get("join_error");
+  if (!code) return;
+  const room = getRoom(p.get("room"));
+  history.replaceState(null, "", location.pathname); // bersihkan alamat agar tidak muncul lagi saat refresh
+  if (!room) return;
+
+  const btn = [...document.querySelectorAll(".btn-join")]
+    .find((b) => b.getAttribute("aria-label") === "Join " + room.name) || null;
+  openJoin(room, btn);
+  setError(DiscordApi.errorMessage(code));
+  dialog.classList.remove("shake");
+  void dialog.offsetWidth;
+  dialog.classList.add("shake");
+}
+
 /* ---------- Init ---------- */
 $("#year").textContent = new Date().getFullYear();
 
@@ -337,4 +329,5 @@ $("#year").textContent = new Date().getFullYear();
   }
   render(true);
   updateCounts();
+  showJoinError();
 })();

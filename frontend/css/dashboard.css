@@ -3,7 +3,7 @@
    Discord Mini — Dashboard Admin (melengkapi ../room.css)
    ========================================================== */
 
-/* .app { width: min(1320px, 100%); } */
+.app { width: min(1320px, 100%); }
 
 /* ---------- Grid 3 panel ---------- */
 .dash {

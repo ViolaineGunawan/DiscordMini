@@ -32,49 +32,29 @@ function formatNumber(n) {
 }
 
 // Isi kotak thumbnail (.thumb) dengan foto room
-const ICON_GROUP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.3 14.1c.5-.1.9-.1 1.2-.1 2.5 0 4.5 2 4.5 5"/></svg>';
-
 function fillThumb(box, room) {
   box.style.setProperty("--g1", room.g[0]);
   box.style.setProperty("--g2", room.g[1]);
-  const fallback = () => {
+    if (!room.photo) {
     const s = document.createElement("span");
     s.className = "initial";
-    s.innerHTML = ICON_GROUP; // static icon
+    s.textContent = [...room.name][0];
     box.replaceChildren(s);
-  };
-  if (!room.photo) { fallback(); return; }
+    return;
+  }
   const img = new Image();
   img.alt = "";
   img.decoding = "async";
   img.referrerPolicy = "no-referrer";
-  img.addEventListener("error", fallback, { once: true });
+  img.addEventListener("error", () => {
+    const s = document.createElement("span");
+    s.className = "initial";
+    s.textContent = [...room.name][0];
+    box.replaceChildren(s);
+  }, { once: true });
   img.src = room.photo;
   box.replaceChildren(img);
 }
-// function fillThumb(box, room) {
-//   box.style.setProperty("--g1", room.g[0]);
-//   box.style.setProperty("--g2", room.g[1]);
-//     if (!room.photo) {
-//     const s = document.createElement("span");
-//     s.className = "initial";
-//     s.textContent = [...room.name][0];
-//     box.replaceChildren(s);
-//     return;
-//   }
-//   const img = new Image();
-//   img.alt = "";
-//   img.decoding = "async";
-//   img.referrerPolicy = "no-referrer";
-//   img.addEventListener("error", () => {
-//     const s = document.createElement("span");
-//     s.className = "initial";
-//     s.textContent = [...room.name][0];
-//     box.replaceChildren(s);
-//   }, { once: true });
-//   img.src = room.photo;
-//   box.replaceChildren(img);
-// }
 
 // Validasi username (dipakai popup Join & halaman room)
 const NAME_RE = /^[\p{L}\p{N}._-]+$/u;
@@ -125,31 +105,15 @@ const ROOMS_KEY = "discordmini:rooms";
       const okPhoto = typeof r.photo === "string" &&
         (/^https?:\/\//.test(r.photo) || /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(r.photo));
       const okG = Array.isArray(r.g) && r.g.length === 2 && r.g.every((c) => /^#[0-9a-f]{6}$/i.test(c));
-      // out.push({
-      //   id: r.id,
-      //   name: r.name.trim().slice(0, 40),
-      //   g: okG ? r.g : ["#cfe6ff", "#e3d4ff"],
-      //   n: Number.isFinite(r.n) ? Math.max(0, Math.floor(r.n)) : 0,
-      //   photo: okPhoto ? r.photo : "https://picsum.photos/seed/dm-" + r.id + "/240/240",
-      //   admins: names(r.admins),
-      //   members: names(r.members),
-      // });
-    
-    const ts = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
-out.push({
-  id: r.id,
-  name: r.name.trim().slice(0, 40),
-  desc: typeof r.desc === "string" ? r.desc.trim().slice(0, 200) : "",
-  active: r.active !== false,
-  createdAt: ts(r.createdAt),
-  updatedAt: ts(r.updatedAt),
-  updatedBy: typeof r.updatedBy === "string" ? r.updatedBy.slice(0, 40) : "",
-  g: okG ? r.g : ["#cfe6ff", "#e3d4ff"],
-  n: Number.isFinite(r.n) ? Math.max(0, Math.floor(r.n)) : 0,
-  photo: r.photo === "" ? "" : (okPhoto ? r.photo : "https://picsum.photos/seed/dm-" + r.id + "/240/240"),
-  admins: names(r.admins),
-  members: names(r.members),
-});
+      out.push({
+        id: r.id,
+        name: r.name.trim().slice(0, 40),
+        g: okG ? r.g : ["#cfe6ff", "#e3d4ff"],
+        n: Number.isFinite(r.n) ? Math.max(0, Math.floor(r.n)) : 0,
+        photo: okPhoto ? r.photo : "https://picsum.photos/seed/dm-" + r.id + "/240/240",
+        admins: names(r.admins),
+        members: names(r.members),
+      });
     }
     ROOMS.splice(0, ROOMS.length, ...out);
   } catch (_) { /* data rusak / storage diblokir → pakai data awal */ }
@@ -173,35 +137,20 @@ async function loadRoomsFromApi() {
   }
 
   const grads = [["#cfe6ff", "#e3d4ff"], ["#ffd3e6", "#ffe6c9"], ["#c9f3e4", "#cfe6ff"], ["#e3d4ff", "#ffd3e6"], ["#ffe6c9", "#c9f3e4"], ["#d8c8ff", "#cfe6ff"]];
-  // const rooms = data
-  //   .filter((r) => r.status_aktif !== false)
-  //   .map((r) => {
-  //     const id = String(r.room_id);
-  //     return {
-  //       id,
-  //       name: r.nama_room,
-  //       desc: r.deskripsi || "",
-  //       g: grads[Number(id) % grads.length] || grads[0],
-  //       n: Number.isFinite(r.jumlah_online) ? r.jumlah_online : 0,
-  //       photo: r.foto_url || "",
-  //     };
-  //   });
-const rooms = data.map((r) => {
-  const id = String(r.room_id);
-  return {
-    id,
-    name: r.nama_room,
-    desc: r.deskripsi || "",
-    active: r.status_aktif !== false,
-    createdAt: Date.parse(r.dibuat_pada || "") || 0,   // TODO: sesuaikan nama field dengan backend
-    updatedAt: Date.parse(r.diubah_pada || "") || 0,   // TODO
-    updatedBy: r.diubah_oleh || "",                    // TODO
-    g: grads[Number(id) % grads.length] || grads[0],
-    n: Number.isFinite(r.jumlah_online) ? r.jumlah_online : 0,
-    photo: r.foto_url || "",
-  };
-});
+  const rooms = data
+    .filter((r) => r.status_aktif !== false)
+    .map((r) => {
+      const id = String(r.room_id);
+      return {
+        id,
+        name: r.nama_room,
+        desc: r.deskripsi || "",
+        g: grads[Number(id) % grads.length] || grads[0],
+        n: Number.isFinite(r.jumlah_online) ? r.jumlah_online : 0,
+        photo: r.foto_url || "",
+      };
+    });
+
   ROOMS.splice(0, ROOMS.length, ...rooms);
   try { localStorage.setItem(ROOMS_KEY, JSON.stringify(ROOMS)); } catch (_) {}
 }
-

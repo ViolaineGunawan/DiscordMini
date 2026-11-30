@@ -5,14 +5,13 @@
    BroadcastChannel sebagai simulasi. Ganti bagian `post()` dan
    `bc.onmessage` dengan WebSocket / backend saat sudah siap.
    ========================================================== */
-(() => {
+(async () => {
   "use strict";
 
   const $ = (s) => document.querySelector(s);
   const KEY_SESSION = "discordmini:session";
   const MAX_BYTES = 25 * 1024 * 1024; // 25 MB
   const CID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
-  const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
 
   /* ---------- Siapa & room mana ---------- */
   const params = new URLSearchParams(location.search);
@@ -27,12 +26,27 @@
 
   // Tanpa room / username yang valid → kembali ke daftar room
   if (!room || validateUsername(name)) {
-    location.replace("/pages/index.html");
+    location.replace("../index.html");
     return;
   }
   try { sessionStorage.setItem(KEY_SESSION, JSON.stringify({ room: room.id, username: name })); } catch (_) {}
   history.replaceState(null, "", location.pathname + "?id=" + encodeURIComponent(room.id));
   document.title = room.name + " — Discord Mini";
+  
+  /* ---------- Join ke room (WebSocket / mock) ---------- */
+  let joined;
+  try {
+    joined = await DiscordApi.joinRoom(room.id, name);
+  } catch (e) {
+    const code = (e && e.code) || "UNKNOWN";
+    location.replace("../index.html?join_error=" + encodeURIComponent(code) + "&room=" + encodeURIComponent(room.id));
+    return;
+  }
+  try {
+    sessionStorage.setItem(DiscordApi.keys.token, joined.client_token);
+    sessionStorage.setItem(DiscordApi.keys.user, joined.username);
+  } catch (_) {}
+
 
   /* ---------- Elemen ---------- */
   const chat = $("#chat");
@@ -131,53 +145,26 @@
     return a;
   }
 
-  // function addMessage(m) {
-  //   const mine = m.cid === CID;
-  //   const kind = m.file ? kindOf({ type: m.mime, name: m.fname }) : "text";
+  function addMessage(m) {
+    const mine = m.cid === CID;
+    const kind = m.file ? kindOf({ type: m.mime, name: m.fname }) : "text";
 
-  //   const row = el("div", "msg" + (mine ? " me" : ""));
-  //   const av = el("span", "avatar", initials(m.name));
-  //   const [a1, a2] = PAIRS[hash(m.name) % PAIRS.length];
-  //   av.style.setProperty("--a1", a1); av.style.setProperty("--a2", a2);
-  //   av.setAttribute("aria-hidden", "true");
+    const row = el("div", "msg" + (mine ? " me" : ""));
+    const av = el("span", "avatar", initials(m.name));
+    const [a1, a2] = PAIRS[hash(m.name) % PAIRS.length];
+    av.style.setProperty("--a1", a1); av.style.setProperty("--a2", a2);
+    av.setAttribute("aria-hidden", "true");
 
-  //   const col = el("div", "col");
-  //   const bubble = el("div", "bubble" + (kind !== "text" ? " media" : ""));
-  //   if (kind !== "text") bubble.append(mediaNode(m, kind));
-  //   if (m.text) bubble.append(el("div", kind === "text" ? "txt" : "caption", m.text));
+    const col = el("div", "col");
+    const bubble = el("div", "bubble" + (kind !== "text" ? " media" : ""));
+    if (kind !== "text") bubble.append(mediaNode(m, kind));
+    if (m.text) bubble.append(el("div", kind === "text" ? "txt" : "caption", m.text));
 
-  //   col.append(el("p", "who", m.name), bubble, el("p", "time", fmtTime(m.ts)));
-  //   row.append(av, col);
-  //   stream.append(row);
-  //   if (mine || pinned) toBottom();
-  // }
-
-function addMessage(m) {
-  const mine = m.cid === CID;
-  const kind = m.file ? kindOf({ type: m.mime, name: m.fname }) : "text";
-
-  const row = el("div", "msg" + (mine ? " me" : ""));
-  row.dataset.id = m.id || newId();
-  row.dataset.name = m.name;
-  const av = el("span", "avatar", initials(m.name));
-  const [a1, a2] = PAIRS[hash(m.name) % PAIRS.length];
-  av.style.setProperty("--a1", a1); av.style.setProperty("--a2", a2);
-  av.setAttribute("aria-hidden", "true");
-
-  const col = el("div", "col");
-  const bubble = el("div", "bubble" + (kind !== "text" ? " media" : ""));
-  if (kind !== "text") bubble.append(mediaNode(m, kind));
-  if (m.text) bubble.append(el("div", kind === "text" ? "txt" : "caption", m.text));
-  const brow = el("div", "brow");
-  brow.append(bubble);
-
-  col.append(el("p", "who", m.name), brow, el("p", "time", fmtTime(m.ts)));
-  row.append(av, col);
-  stream.append(row);
-  if (mine) MsgActions.decorate(row, { editable: !!m.text });
-  if (m.edited) MsgActions.markEdited(row);
-  if (mine || pinned) toBottom();
-}
+    col.append(el("p", "who", m.name), bubble, el("p", "time", fmtTime(m.ts)));
+    row.append(av, col);
+    stream.append(row);
+    if (mine || pinned) toBottom();
+  }
 
   function addNote(text) {
     const n = el("div", "note");
@@ -189,30 +176,16 @@ function addMessage(m) {
   /* ---------- Header & hitungan ---------- */
   const peers = new Map(); // cid -> username (tab lain di room ini)
 
-  // function updateCounts() {
-  //   const members = room.n + 1 + peers.size;
-  //   const total = ROOMS.reduce((s, r) => s + r.n, 0) + 1 + peers.size;
-  //   $("#rMembers").textContent = formatNumber(members);
-  //   $("#totalOnline").textContent = formatNumber(total);
-  // }
-function saveMembers() {
-  const names = new Map();
-  ((joined && joined.members) || []).forEach((m) => names.set(String(m.username).toLowerCase(), m.username));
-  names.set(name.toLowerCase(), name);
-  peers.forEach((n) => names.set(n.toLowerCase(), n));
-  try { sessionStorage.setItem("discordmini:members:" + room.id, JSON.stringify([...names.values()])); } catch (_) {}
-}
-function updateCounts() {
-  const members = room.n + 1 + peers.size;
-  const total = ROOMS.reduce((s, r) => s + r.n, 0) + 1 + peers.size;
-  $("#rMembers").textContent = formatNumber(members);
-  $("#totalOnline").textContent = formatNumber(total);
-  saveMembers();
-}
+  function updateCounts() {
+    const members = room.n + 1 + peers.size;
+    const total = ROOMS.reduce((s, r) => s + r.n, 0) + 1 + peers.size;
+    $("#rMembers").textContent = formatNumber(members);
+    $("#totalOnline").textContent = formatNumber(total);
+  }
 
   fillThumb($("#rThumb"), room);
   $("#rName").textContent = room.name;
-  // $("#meName").textContent = "@" + name;
+  $("#meName").textContent = "@" + name;
   updateCounts();
 
   /* ---------- Channel (simulasi realtime antar-tab) ---------- */
@@ -234,35 +207,18 @@ function updateCounts() {
         }
       } else if (d.t === "bye") {
         if (peers.delete(d.cid)) { addNote("@" + d.name + " left"); updateCounts(); }
-      // } else if (d.t === "msg") {
-      //   const hasFile = d.file instanceof Blob;
-      //   addMessage({
-      //     cid: d.cid, name: d.name, ts: Number(d.ts) || Date.now(),
-      //     text: typeof d.text === "string" ? d.text.slice(0, 2000) : "",
-      //     file: hasFile, fname: String(d.fname || "file").slice(0, 120), size: hasFile ? d.file.size : 0, mime: String(d.mime || ""),
-      //     url: hasFile ? URL.createObjectURL(d.file) : "",
-      //   });
-      // }
       } else if (d.t === "msg") {
-  const hasFile = d.file instanceof Blob;
-  addMessage({
-    id: typeof d.id === "string" ? d.id : undefined,
-    cid: d.cid, name: d.name, ts: Number(d.ts) || Date.now(),
-    /* ...sisanya sama seperti sebelumnya... */
-  });
-} else if (d.t === "edit") {
-  if (typeof d.id === "string" && typeof d.text === "string") MsgActions.applyEdit(d.id, d.text.slice(0, 2000), d.name);
-} else if (d.t === "del") {
-  if (Array.isArray(d.ids)) MsgActions.applyDelete(d.ids.filter((x) => typeof x === "string"), d.name);
-}
+        const hasFile = d.file instanceof Blob;
+        addMessage({
+          cid: d.cid, name: d.name, ts: Number(d.ts) || Date.now(),
+          text: typeof d.text === "string" ? d.text.slice(0, 2000) : "",
+          file: hasFile, fname: String(d.fname || "file").slice(0, 120), size: hasFile ? d.file.size : 0, mime: String(d.mime || ""),
+          url: hasFile ? URL.createObjectURL(d.file) : "",
+        });
+      }
     };
   }
-MsgActions.init({
-  stream, chat, toast,
-  // TODO backend: PATCH / DELETE /rooms/{room_id}/messages/{id}. Server wajib cek pemilik pesan.
-  onEdit: (id, text) => post({ t: "edit", cid: CID, name, id, text }),
-  onDelete: (ids) => post({ t: "del", cid: CID, name, ids }),
-});
+
   /* ---------- Riwayat pesan (dari server / mock) ---------- */
   stream.append((() => { const d = el("div", "divider"); d.append(el("span", null, "Today")); return d; })());
   try {
@@ -270,21 +226,18 @@ MsgActions.init({
     for (const h of hist.items) {
       if (h.status_dihapus) { addNote("This message was deleted"); continue; }
       const mine = String(h.username).trim().toLowerCase() === name.trim().toLowerCase();
-addMessage({
-  id: "srv-" + h.pesan_id,
-  cid: mine ? CID : "srv-" + h.username,
-  name: h.username,
-  ts: new Date(h.waktu_pesan).getTime() || Date.now(),
-  text: h.isi_pesan || "",
-  edited: !!h.waktu_diubah,
-  file: false,
-}); 
+      addMessage({
+        cid: mine ? CID : "srv-" + h.username,
+        name: h.username,
+        ts: new Date(h.waktu_pesan).getTime() || Date.now(),
+        text: h.isi_pesan || "",
+        file: false,
+      });
     }
   } catch (_) {
     toast("Could not load message history.");
   }
   addNote("You joined as @" + name);
-  post({ t: "hi", cid: CID, name });
   toBottom();
 
   /* ---------- Input & lampiran ---------- */
@@ -334,13 +287,11 @@ addMessage({
     const text = msg.value.trim();
     if (!text && !pending) return;
 
-    // const m = { t: "msg", cid: CID, name, ts: Date.now(), text };
-    const m = { t: "msg", id: newId(), cid: CID, name, ts: Date.now(), text };
+    const m = { t: "msg", cid: CID, name, ts: Date.now(), text };
     if (pending) { m.file = pending; m.fname = pending.name; m.size = pending.size; m.mime = pending.type; }
     post(m);
 
     addMessage({
-      id: m.id,
       cid: CID, name, ts: m.ts, text,
       file: !!pending, fname: m.fname, size: m.size, mime: m.mime,
       url: pending ? URL.createObjectURL(pending) : "",
@@ -363,9 +314,6 @@ addMessage({
 
   /* ---------- Panggilan suara (Start / Join call) ---------- */
   const callBtn = $("#callBtn");
-  $("#infoBtn").addEventListener("click", () => {
-  location.href = "../pages/roominfo.html?id=" + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
-});
   const callTime = $("#callTime");
   const callDot = $("#callDot");
   const callModal = $("#callModal");
@@ -386,8 +334,7 @@ addMessage({
     callDot.hidden = !live;
     if (live) {
       const t = formatDuration(Date.now() - callState.startedAt);
-      // callTime.textContent = t;
-      callTime.textContent = (matchMedia("(max-width: 520px)").matches ? "" : "In call ") + t;
+      callTime.textContent = t;
       callBtn.setAttribute("aria-label", "Join call, ongoing for " + t);
       callBtn.title = "Join call";
     } else {
@@ -401,8 +348,7 @@ addMessage({
     const live = !!callState;
     $("#cTitle").textContent = live ? "Join call?" : "Start call?";
     $("#cDesc").textContent = live
-      // ? "A call in " + room.name + " has started. Join as @" + name + "?"
-      ? "A call in " + room.name + " has started" + (callState.hostName ? " by @" + callState.hostName : "") + ". Join as @" + name + "?"
+      ? "A call in " + room.name + " has started. Join as @" + name + "?"
       : "Start a voice call in " + room.name + " and room members will be notified. Make sure your microphone is ready.";
     $("#cLive").hidden = !live;
     if (live) {
