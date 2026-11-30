@@ -105,7 +105,7 @@
     if (kind === "image") {
       const a = el("a", "media-link");
       a.href = m.url; a.target = "_blank"; a.rel = "noopener";
-      a.setAttribute("aria-label", "Buka foto " + m.fname);
+      a.setAttribute("aria-label", "Open image " + m.fname);
       const img = new Image();
       img.alt = m.fname; img.decoding = "async"; img.src = m.url;
       img.addEventListener("load", () => { if (pinned) toBottom(); });
@@ -121,7 +121,7 @@
     }
     const a = el("a", "filecard");
     a.href = m.url; a.download = m.fname;
-    a.setAttribute("aria-label", "Unduh " + m.fname);
+    a.setAttribute("aria-label", "Download " + m.fname);
     const ico = el("span", "f-ico"); ico.innerHTML = ICON_FILE; // ikon statis (bukan input user)
     const txt = el("span", "f-text");
     txt.append(el("b", null, m.fname), el("small", null, fmtSize(m.size)));
@@ -175,7 +175,7 @@
 
   /* ---------- Channel (simulasi realtime antar-tab) ---------- */
   const bc = "BroadcastChannel" in window ? new BroadcastChannel("discordmini:" + room.id) : null;
-  function post(d) { try { if (bc) bc.postMessage(d); } catch (_) { toast("Pesan tidak dapat dikirim ke tab lain."); } }
+  function post(d) { try { if (bc) bc.postMessage(d); } catch (_) { toast("Message could not be sent to other tabs."); } }
 
   if (bc) {
     bc.onmessage = (e) => {
@@ -187,11 +187,11 @@
         const isNew = !peers.has(d.cid);
         peers.set(d.cid, d.name);
         if (isNew) {
-          if (d.t === "hi") { addNote("@" + d.name + " bergabung"); post({ t: "here", cid: CID, name }); }
+          if (d.t === "hi") { addNote("@" + d.name + " joined"); post({ t: "here", cid: CID, name }); }
           updateCounts();
         }
       } else if (d.t === "bye") {
-        if (peers.delete(d.cid)) { addNote("@" + d.name + " keluar"); updateCounts(); }
+        if (peers.delete(d.cid)) { addNote("@" + d.name + " left"); updateCounts(); }
       } else if (d.t === "msg") {
         const hasFile = d.file instanceof Blob;
         addMessage({
@@ -212,11 +212,11 @@
     { name: "mira_",   min: 6,  text: "Kalau mau kirim foto, file, atau audio, pakai ikon klip di kiri bawah." },
     { name: "rafi_ap", min: 3,  text: "Siap, makasih infonya!" },
   ];
-  stream.append((() => { const d = el("div", "divider"); d.append(el("span", null, "Hari ini")); return d; })());
+  stream.append((() => { const d = el("div", "divider"); d.append(el("span", null, "Today")); return d; })());
   for (const s of SEED) {
     addMessage({ cid: "seed-" + s.name, name: s.name, ts: Date.now() - s.min * 60000, text: s.text, file: false });
   }
-  addNote("Kamu bergabung sebagai @" + name);
+  addNote("You joined as @" + name);
   toBottom();
   post({ t: "hi", cid: CID, name });
 
@@ -259,7 +259,7 @@
     const f = fileInput.files && fileInput.files[0];
     fileInput.value = "";
     if (!f) return;
-    if (f.size > MAX_BYTES) { toast("Ukuran file maksimal 25 MB."); return; }
+    if (f.size > MAX_BYTES) { toast("Maximum file size is 25 MB."); return; }
     setPending(f);
   });
 
@@ -303,7 +303,7 @@
 
   function callCountText(s) {
     const n = s ? Object.keys(s.members).length : 0;
-    return " · " + n + " orang di panggilan";
+    return " · " + n + " people in the call";
   }
 
   function refreshCall() {
@@ -315,11 +315,11 @@
     if (live) {
       const t = formatDuration(Date.now() - callState.startedAt);
       callTime.textContent = t;
-      callBtn.setAttribute("aria-label", "Gabung panggilan, sudah berlangsung " + t);
-      callBtn.title = "Gabung panggilan";
+      callBtn.setAttribute("aria-label", "Join call, ongoing for " + t);
+      callBtn.title = "Join call";
     } else {
-      callBtn.setAttribute("aria-label", "Mulai panggilan suara");
-      callBtn.title = "Panggilan suara";
+      callBtn.setAttribute("aria-label", "Start voice call");
+      callBtn.title = "Voice call";
     }
     if (callModal.classList.contains("open")) fillCallDialog();
   }
@@ -328,8 +328,8 @@
     const live = !!callState;
     $("#cTitle").textContent = live ? "Join call?" : "Start call?";
     $("#cDesc").textContent = live
-      ? "Panggilan di " + room.name + " sedang berlangsung. Gabung sekarang sebagai @" + name + "?"
-      : "Panggilan suara akan dimulai di " + room.name + " dan anggota room akan dipanggil. Pastikan mikrofon kamu siap.";
+      ? "A call in " + room.name + " has started. Join as @" + name + "?"
+      : "Start a voice call in " + room.name + " and room members will be notified. Make sure your microphone is ready.";
     $("#cLive").hidden = !live;
     if (live) {
       $("#cTime").textContent = formatDuration(Date.now() - callState.startedAt);

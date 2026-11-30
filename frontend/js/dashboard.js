@@ -1,3 +1,4 @@
+// dashboard.js
 /* ==========================================================
    Discord Mini — Dashboard Admin
    - Data room disimpan di localStorage ("discordmini:rooms") dan
@@ -86,7 +87,7 @@
   function persist() {
     ROOMS.forEach(ensureMeta);
     try { localStorage.setItem(ROOMS_KEY, JSON.stringify(ROOMS)); }
-    catch (_) { toast("Perubahan tidak dapat disimpan (penyimpanan browser penuh atau diblokir)."); }
+    catch (_) { toast("Changes could not be saved (browser storage is full or blocked)."); }
   }
   const roomById = (id) => ROOMS.find((r) => r.id === id) || null;
 
@@ -142,10 +143,10 @@
     if (!r) return;
     fillThumb($("#iThumb"), r);
     $("#iName").textContent = r.name;
-    $("#iCount").textContent = r.members.length + " anggota";
+    $("#iCount").textContent = r.members.length + " members";
     $("#adminList").replaceChildren(...r.admins.map((n) => personRow(n, true)));
     $("#memCount").textContent = r.members.length;
-    $("#memList").replaceChildren(...(r.members.length ? r.members.map((n) => personRow(n, false)) : [el("li", "none-row", "Belum ada anggota di room ini.")]));
+    $("#memList").replaceChildren(...(r.members.length ? r.members.map((n) => personRow(n, false)) : [el("li", "none-row", "There are no members in this room yet.")]));
     fillThumb($("#cThumb"), r);
     $("#cName").textContent = r.name;
     $("#cMembers").textContent = r.members.length;
@@ -224,7 +225,7 @@
     const mk = (n, min, t) => out.push({ cid: "seed-" + n, name: n, ts: Date.now() - min * 60000, text: t, file: false });
     if (m[0]) mk(m[0], 14, SEED_TEXT[0]);
     if (m[1]) mk(m[1], 11, SEED_TEXT[2]);
-    out.push({ cid: CID, name: NAME, ts: Date.now() - 8 * 60000, text: "Selamat datang di " + r.name + "! Kalau ada kendala, kabari admin di sini.", file: false });
+    out.push({ cid: CID, name: NAME, ts: Date.now() - 8 * 60000, text: "Welcome to " + r.name + "	! If you run into any issues, let the admin know here.", file: false });
     if (m[2]) mk(m[2], 5, SEED_TEXT[4]);
     return out;
   }
@@ -237,7 +238,7 @@
     const r = current();
     if (!r) return;
     stream.replaceChildren();
-    const d = el("div", "divider"); d.append(el("span", null, "Hari ini"));
+    const d = el("div", "divider"); d.append(el("span", null, "Today"));
     stream.append(d);
     pinned = true;
     for (const m of messagesOf(r)) addMessage(m);
@@ -266,7 +267,7 @@
   }
   function post(roomId, d) {
     const bc = channels.get(roomId);
-    try { if (bc) bc.postMessage(d); } catch (_) { toast("Pesan tidak dapat diteruskan ke peserta."); }
+    try { if (bc) bc.postMessage(d); } catch (_) { toast("Message could not be delivered."); }
   }
 
   /* ---------- Input & lampiran ---------- */
@@ -304,7 +305,7 @@
     const f = fileInput.files && fileInput.files[0];
     fileInput.value = "";
     if (!f) return;
-    if (f.size > MAX_BYTES) { toast("Ukuran file maksimal 25 MB."); return; }
+    if (f.size > MAX_BYTES) { toast("Maximum file size is 25 MB."); return; }
     setPending(f);
   });
 
@@ -427,9 +428,9 @@
   function openRoomModal(room) {
     editing = room || null;
     photoData = null;
-    $("#rmTitle").textContent = room ? "Edit room" : "Buat room baru";
-    $("#rmLead").textContent = room ? "Ubah foto atau nama room ini." : "Beri nama dan foto agar room mudah dikenali.";
-    $("#rmSave").textContent = room ? "Simpan" : "Buat room";
+    $("#rmTitle").textContent = room ? "Edit room" : "Create a new room";
+    $("#rmLead").textContent = room ? "Edit name or photo of this room." : "Add a name and photo to make this room easy to recognize.";
+    $("#rmSave").textContent = room ? "Save" : "Create room";
     rmName.value = room ? room.name : "";
     setRmError("");
     setPreview(room ? room.photo : null, room ? room.g : GRADS[0]);
@@ -461,13 +462,13 @@
     const f = rmFile.files && rmFile.files[0];
     rmFile.value = "";
     if (!f) return;
-    if (!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)) { setRmError("Format foto harus JPG, PNG, WEBP, atau GIF."); return; }
-    if (f.size > MAX_PHOTO) { setRmError("Ukuran foto maksimal 8 MB."); return; }
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)) { setRmError("Photo format must be JPG, PNG, WEBP, or GIF."); return; }
+    if (f.size > MAX_PHOTO) { setRmError("Maximum photo size is 8 MB."); return; }
     try {
       photoData = await toThumb(f);
       setRmError("");
       setPreview(photoData, editing ? editing.g : GRADS[0]);
-    } catch (_) { setRmError("Foto tidak dapat dibaca. Coba file lain."); }
+    } catch (_) { setRmError("Unable to read the photo. Please try another file."); }
   });
   rmName.addEventListener("input", () => { if (rmErr.textContent) setRmError(""); });
 
@@ -479,8 +480,8 @@
   $("#roomForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const name = rmName.value.trim().replace(/\s+/g, " ");
-    if (name.length < 2) { setRmError("Nama room minimal 2 karakter."); rmName.focus(); return; }
-    if (ROOMS.some((r) => r !== editing && r.name.toLowerCase() === name.toLowerCase())) { setRmError("Nama room sudah dipakai."); rmName.focus(); return; }
+    if (name.length < 2) { setRmError("Room name must be at least 2 characters."); rmName.focus(); return; }
+    if (ROOMS.some((r) => r !== editing && r.name.toLowerCase() === name.toLowerCase())) { setRmError("This room name is already taken."); rmName.focus(); return; }
 
     if (editing) {
       editing.name = name;
@@ -488,7 +489,7 @@
       persist();
       closeModal();
       renderRail(); renderInfo();
-      toast("Room diperbarui");
+      toast("Room updated");
       return;
     }
     let id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
@@ -505,7 +506,7 @@
     closeModal();
     currentId = id;
     renderAll();
-    toast("Room “" + name + "” dibuat");
+    toast("Room “" + name + "” created");
   });
 
   $("#addRoom").addEventListener("click", () => openRoomModal(null));
@@ -517,7 +518,7 @@
   $("#delBtn").addEventListener("click", () => {
     const r = current();
     if (!r) return;
-    $("#dlDesc").textContent = "Room “" + r.name + "” akan dihapus dari daftar, beserta percakapannya. Tindakan ini tidak dapat dibatalkan.";
+    $("#dlDesc").textContent = "Room “" + r.name + "” will be removed from the list along with its conversation. This action cannot be undone.";
     openModal(delModal, $("#dlNo"));
   });
   $("#dlYes").addEventListener("click", () => {
@@ -531,7 +532,7 @@
     closeModal();
     currentId = ROOMS.length ? ROOMS[Math.min(idx, ROOMS.length - 1)].id : null;
     renderAll();
-    toast("Room “" + r.name + "” dihapus");
+    toast("Room “" + r.name + "” deleted");
   });
 
   /* ==========================================================
@@ -550,11 +551,11 @@
     if (live) {
       const t = formatDuration(Date.now() - callState.startedAt);
       callTime.textContent = t;
-      callBtn.setAttribute("aria-label", "Gabung panggilan, sudah berlangsung " + t);
-      callBtn.title = "Gabung panggilan";
+      callBtn.setAttribute("aria-label", "Join call, ongoing for " + t);
+      callBtn.title = "Join call";
     } else {
-      callBtn.setAttribute("aria-label", "Mulai panggilan suara");
-      callBtn.title = "Panggilan suara";
+      callBtn.setAttribute("aria-label", "Start voice call");
+      callBtn.title = "Voice call";
     }
     if (modalEl === callModal) fillCallDialog();
   }
@@ -564,12 +565,12 @@
     const live = !!callState;
     $("#cTitle").textContent = live ? "Join call?" : "Start call?";
     $("#cDesc").textContent = live
-      ? "Panggilan di " + r.name + " sedang berlangsung. Gabung sekarang sebagai @" + NAME + "?"
-      : "Panggilan suara akan dimulai di " + r.name + " dan anggota room akan dipanggil. Pastikan mikrofon kamu siap.";
+      ? "A call in " + r.name + " has started. Join as @" + NAME + "?"
+      : "Start a voice call in " + r.name + " and room members will be notified. Make sure your microphone is ready.";
     $("#cLive").hidden = !live;
     if (live) {
       $("#cTime").textContent = formatDuration(Date.now() - callState.startedAt);
-      $("#cCount").textContent = " · " + Object.keys(callState.members).length + " orang di panggilan";
+      $("#cCount").textContent = " · " + Object.keys(callState.members).length + " people in the call";
     }
   }
   callBtn.addEventListener("click", () => {

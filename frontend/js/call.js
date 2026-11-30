@@ -100,14 +100,14 @@
   function micOffNode() {
     const s = el("span", "mic-off");
     s.setAttribute("role", "img");
-    s.setAttribute("aria-label", "Mikrofon dimatikan");
+    s.setAttribute("aria-label", "Muted");
     s.innerHTML = ICON_MIC_OFF; // ikon statis
     return s;
   }
   function inRow(key, nm, o) {
     const row = el("li", "urow" + (o.talking && !o.muted ? " talking" : ""));
     const info = el("div", "uinfo");
-    info.append(el("b", null, nm + (o.self ? " (kamu)" : "")), el("small", null, o.muted ? "Mikrofon mati" : "Di dalam panggilan"));
+    info.append(el("b", null, nm + (o.self ? " (You)" : "")), el("small", null, o.muted ? "" : "In call"));
     let eq = [];
     let ind;
     if (o.muted) ind = micOffNode();
@@ -135,9 +135,9 @@
   const callList = $("#callList");
   const STATUS = {
     ringing: null,
-    cancelCall: "Panggilan dibatalkan",
-    cancelInvite: "Undangan dibatalkan",
-    missed: "Tidak menjawab",
+    cancelCall: "Call canceled",
+    cancelInvite: "Invitation canceled",
+    missed: "No answer",
   };
 
   function callRow(b) {
@@ -145,7 +145,7 @@
     const info = el("div", "uinfo");
     const sub = el("small");
     if (b.state === "ringing") {
-      const r = el("span", "ringing", "Memanggil");
+      const r = el("span", "ringing", "Calling");
       for (let i = 0; i < 3; i++) r.append(el("span", null, "."));
       sub.append(r);
     } else {
@@ -159,7 +159,7 @@
     btn.dataset.bot = b.name;
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", String(menuBot === b.name));
-    btn.setAttribute("aria-label", "Menu untuk @" + b.name);
+    btn.setAttribute("aria-label", "Menu for @" + b.name);
     btn.innerHTML = ICON_DOTS; // ikon statis
     row.append(avatar(b.name), info, btn);
     return row;
@@ -168,7 +168,7 @@
   function renderCalling() {
     const waiting = bots.filter((b) => b.state !== "incall");
     if (waiting.length) callList.replaceChildren(...waiting.map(callRow));
-    else callList.replaceChildren(el("li", "empty-row", "Semua anggota sudah bergabung ke panggilan."));
+    else callList.replaceChildren(el("li", "empty-row", "All members have joined the call."));
     const ringing = bots.filter((b) => b.state === "ringing").length;
     $("#callingCount").textContent = ringing;
     $("#callingCount2").textContent = ringing;
@@ -192,7 +192,7 @@
     b.state = "incall";
     b.muted = Math.random() < 0.25;
     renderAll();
-    toast("@" + b.name + " bergabung ke panggilan");
+    toast("@" + b.name + " joined the call");
   }
   setInterval(() => {
     const now = Date.now();
@@ -269,9 +269,9 @@
     closeMenu(true);
     if (!b) return;
     clearTimeout(b.timer);
-    if (it.dataset.act === "cancelCall") { b.state = "cancelCall"; toast("Panggilan ke @" + b.name + " dibatalkan"); }
-    else if (it.dataset.act === "cancelInvite") { b.state = "cancelInvite"; toast("Undangan untuk @" + b.name + " dibatalkan"); }
-    else { b.willAnswer = Math.random() < 0.85; ring(b); toast("Memanggil @" + b.name); }
+    if (it.dataset.act === "cancelCall") { b.state = "cancelCall"; toast("Call to @" + b.name + " canceled"); }
+    else if (it.dataset.act === "cancelInvite") { b.state = "cancelInvite"; toast("Invitation to @" + b.name + " canceled"); }
+    else { b.willAnswer = Math.random() < 0.85; ring(b); toast("Calling @" + b.name); }
     renderCalling();
   });
   menu.addEventListener("keydown", (e) => {
@@ -299,15 +299,15 @@
 
   async function startMic() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast("Browser ini tidak mendukung akses mikrofon.");
+      toast("This browser does not support microphone access.");
       return false;
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (err) {
       toast(err && err.name === "NotAllowedError"
-        ? "Izin mikrofon ditolak. Izinkan mikrofon di browser lalu tekan Unmute."
-        : "Mikrofon tidak ditemukan.");
+        ? "Microphone access denied. Allow microphone access in your browser, then press Unmute."
+        : "Microphone not found.");
       return false;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -334,13 +334,13 @@
     muteBtn.querySelector(".i-on").hidden = muted;
     muteBtn.querySelector(".i-off").hidden = !muted;
     $("#muteLabel").textContent = muted ? "Unmute" : "Mute";
-    muteBtn.setAttribute("aria-label", muted ? "Nyalakan mikrofon" : "Matikan mikrofon");
+    muteBtn.setAttribute("aria-label", muted ? "Unmute" : "Mute");
 
     bigAv.classList.toggle("muted", muted);
     bigAv.classList.toggle("speaking", speaking && !muted);
     meStatus.className = "me-status" + (muted ? " off" : speaking ? " speaking" : "");
-    meStatus.textContent = muted ? (micOk ? "Mikrofon dimatikan" : "Mikrofon tidak aktif")
-                                 : speaking ? "Sedang berbicara" : "Mikrofon aktif";
+    meStatus.textContent = muted ? (micOk ? "Muted" : "Microphone unavailable")
+                                 : speaking ? "Speaking" : "Microphone on";
   }
 
   let bc = "BroadcastChannel" in window ? new BroadcastChannel("discordmini:callfx:" + room.id) : null;
@@ -416,8 +416,8 @@
     }
     const nsig = [...next].map(([c, p]) => c + p.name + p.muted).join("|");
     if (sig !== null) {
-      for (const [c, p] of next) if (!peers.has(c)) toast("@" + p.name + " bergabung ke panggilan");
-      for (const [c, p] of peers) if (!next.has(c)) toast("@" + p.name + " meninggalkan panggilan");
+      for (const [c, p] of next) if (!peers.has(c)) toast("@" + p.name + " joined the call");
+      for (const [c, p] of peers) if (!next.has(c)) toast("@" + p.name + " left the call");
     }
     peers.clear(); next.forEach((v, k) => peers.set(k, v));
     if (nsig !== sig) { sig = nsig; renderIn(); }
@@ -466,6 +466,6 @@
     if (ok) { setMuted(false); }
     else { setMuted(true); }
     // Jika audio belum "berjalan" (kebijakan autoplay), beri petunjuk
-    setTimeout(() => { if (ok && ctx && ctx.state !== "running") toast("Ketuk layar sekali untuk mengaktifkan visualisasi suara."); }, 900);
+    setTimeout(() => { if (ok && ctx && ctx.state !== "running") toast("Tap the screen once to activate the audio visualization."); }, 900);
   })();
 })();

@@ -51,11 +51,11 @@ function fillThumb(box, room) {
 // Validasi username (dipakai popup Join & halaman room)
 const NAME_RE = /^[\p{L}\p{N}._-]+$/u;
 function validateUsername(v) {
-  if (!v) return "Username tidak boleh kosong.";
-  if (/\s/.test(v)) return "Username tidak boleh mengandung spasi.";
-  if (v.length < 3) return "Username minimal 3 karakter.";
-  if (v.length > 20) return "Username maksimal 20 karakter.";
-  if (!NAME_RE.test(v)) return "Hanya huruf, angka, titik, garis bawah, dan strip yang boleh dipakai.";
+  if (!v) return "Username cannot be empty.";
+  if (/\s/.test(v)) return "Username cannot contain spaces.";
+  if (v.length < 3) return "Username must be at least 3 characters.";
+  if (v.length > 20) return "Username cannot exceed 20 characters.";
+  if (!NAME_RE.test(v)) return "Only letters, numbers, periods, underscores, and hyphens are allowed.";
   return "";
 }
 

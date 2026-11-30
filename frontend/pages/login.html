@@ -1,5 +1,6 @@
+<!-- login.html -->
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -30,7 +31,7 @@
   <div class="app">
     <!-- Navigation bar (sama dengan halaman lain) -->
     <header class="nav">
-      <a class="brand" href="../index.html" aria-label="Discord Mini, kembali ke daftar room">
+      <a class="brand" href="../index.html" aria-label="Discord Mini, back to room list">
         <span class="logo">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <defs>
@@ -64,27 +65,27 @@
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1b2342" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.500" y="10.500" width="15" height="10" rx="3"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/></svg>
         </span>
         <h1 id="lTitle">Admin Sign In</h1>
-        <p class="sub">Khusus administrator Discord Mini.</p>
+        <p class="sub">For Discord Mini administrators only.</p>
 
         <form id="loginForm" novalidate>
           <div class="fg">
             <label for="user">Username</label>
             <div class="field" id="fUser">
-              <input id="user" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Masukkan username admin" required>
+              <input id="user" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Enter admin username" required>
             </div>
           </div>
 
           <div class="fg">
             <label for="pass">Password</label>
             <div class="field" id="fPass">
-              <input id="pass" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" required>
-              <button type="button" class="eye" id="eye" aria-label="Tampilkan password">
+              <input id="pass" name="password" type="password" autocomplete="current-password" placeholder="Enter password" required>
+              <button type="button" class="eye" id="eye" aria-label="Show password">
                 <svg class="e-show" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
                 <svg class="e-hide" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>
               </button>
             </div>
             <div class="fg-row">
-              <p class="caps" id="caps" hidden>Caps Lock aktif</p>
+              <p class="caps" id="caps" hidden>Caps Lock is on</p>
               <a href="#" class="forgot" id="forgot">Forgot Password?</a>
             </div>
           </div>

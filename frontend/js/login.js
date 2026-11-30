@@ -91,7 +91,7 @@
         busy(false);
         return;
       }
-      setError("Terlalu banyak percobaan. Coba lagi dalam " + left + " detik.");
+      setError("Too many attempts. Try again in " + left + " seconds.");
       left--;
     };
     tick();
@@ -105,24 +105,24 @@
 
     const u = user.value.trim();
     const p = pass.value;
-    if (!u && !p) { setError("Isi username dan password.", "both"); shake(); user.focus(); return; }
-    if (!u) { setError("Username wajib diisi.", "user"); shake(); user.focus(); return; }
-    if (!p) { setError("Password wajib diisi.", "pass"); shake(); pass.focus(); return; }
+    if (!u && !p) { setError("Please enter your username and password.", "both"); shake(); user.focus(); return; }
+    if (!u) { setError("Username is required..", "user"); shake(); user.focus(); return; }
+    if (!p) { setError("Password is required.", "pass"); shake(); pass.focus(); return; }
 
     setError("");
-    busy(true, "Memeriksa");
+    busy(true, "Loading..");
     let ok = false;
     try {
       ok = await authenticate(u, p);
     } catch (_) {
       busy(false);
-      setError("Tidak dapat terhubung ke server. Coba lagi sebentar lagi.");
+      setError("Unable to connect to the server. Please try again later.");
       return;
     }
 
     if (ok) {
       try { sessionStorage.setItem(KEY, JSON.stringify({ user: u, at: Date.now() })); } catch (_) {}
-      busy(true, "Masuk");
+      busy(true, "Signing in..");
       location.href = DASHBOARD_URL;
       return;
     }
@@ -133,7 +133,7 @@
     shake();
     if (fails >= MAX_TRIES) { lock(); return; }
     busy(false);
-    setError("Username atau password salah. Percobaan " + fails + " dari " + MAX_TRIES + ".", "both");
+    setError("Incorrect username or password. Attempt " + fails + " of " + MAX_TRIES + ".", "both");
     pass.focus();
   });
 
@@ -144,7 +144,7 @@
   $("#eye").addEventListener("click", () => {
     const show = pass.type === "password";
     pass.type = show ? "text" : "password";
-    $("#eye").setAttribute("aria-label", show ? "Sembunyikan password" : "Tampilkan password");
+    $("#eye").setAttribute("aria-label", show ? "Hide password" : "Show password");
     $(".e-show").hidden = show;
     $(".e-hide").hidden = !show;
     pass.focus();
@@ -159,7 +159,7 @@
 
   $("#forgot").addEventListener("click", (e) => {
     e.preventDefault();
-    toast("Reset password belum tersedia. Hubungi super admin untuk bantuan.");
+    toast("Password reset is not available yet. Contact the super admin for assistance.");
   });
 
   window.addEventListener("pageshow", (e) => { if (e.persisted) busy(false); });

@@ -68,7 +68,7 @@
 
     <main class="wrap">
       <section class="hero">
-        <p class="eyebrow fade-up" style="--d:.08s">Room directory <span>/ 01</span></p>
+        <!-- <p class="eyebrow fade-up" style="--d:.08s">Room directory <span>/ 01</span></p> -->
         <h1 class="fade-up" style="--d:.14s">Pick a room.<br><em>Start talking.</em></h1>
         <p class="lead fade-up" style="--d:.2s">Drop into a live conversation. Find the room that fits your mood and join in one tap.</p>
       </section>
@@ -102,7 +102,7 @@
 
     <footer class="site-footer">
       <span>© <span id="year"></span> Discord Mini</span>
-      <span>Made with soft light &amp; glass</span>
+      <span>Visqya Pebriola Assyura &amp; Violaine Gunawan </span>
     </footer>
   </div>
 
@@ -122,7 +122,7 @@
       <div class="room-chip">
         <div class="thumb sm" id="dThumb" aria-hidden="true"></div>
         <div class="chip-text">
-          <p class="chip-label">Bergabung ke room</p>
+          <p class="chip-label">Join room</p>
           <p class="chip-name" id="dRoom"></p>
         </div>
         <p class="chip-online"><i class="pulse" aria-hidden="true"></i><b id="dOnline"></b>&nbsp;online</p>
@@ -130,8 +130,8 @@
 
       <!-- Langkah 1: isi username -->
       <div id="stepForm">
-        <h2 id="joinTitle">Masukkan <em>username</em> kamu</h2>
-        <p class="dlg-lead" id="joinDesc">Nama ini akan terlihat oleh anggota lain selama kamu berada di room.</p>
+        <h2 id="joinTitle">Insert your <em>username</em>.</h2>
+        <p class="dlg-lead" id="joinDesc">This name will be visible to other members while you're in the room.</p>
 
         <form id="joinForm" novalidate>
           <label class="field-label" for="username">Username</label>
@@ -139,15 +139,15 @@
             <span class="at" aria-hidden="true">@</span>
             <input id="username" name="username" type="text" maxlength="20" required
                    autocomplete="nickname" autocapitalize="off" spellcheck="false"
-                   placeholder="contoh: senja_biru" aria-describedby="uHint uErr">
+                   placeholder="example: senja_biru" aria-describedby="uHint uErr">
             <span class="count" id="uCount" aria-hidden="true">0/20</span>
           </div>
-          <p class="hint" id="uHint">3–20 karakter: huruf, angka, titik, garis bawah, atau strip.</p>
+          <p class="hint" id="uHint">3–20 characters: letters, numbers, periods, underscores, or hyphens.</p>
           <p class="error" id="uErr" role="alert"></p>
 
           <button class="btn-join btn-block" id="submitBtn" type="submit">
             <span class="spin" aria-hidden="true"></span>
-            <span id="submitLabel">Kirim</span>
+            <span id="submitLabel">Join room</span>
             <svg class="arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
         </form>

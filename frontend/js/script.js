@@ -160,7 +160,7 @@ function resetSubmit() {
   sending = false;
   submitBtn.classList.remove("is-loading");
   submitBtn.disabled = false;
-  submitLabel.textContent = "Kirim";
+  submitLabel.textContent = "Join room";
 }
 
 function openJoin(room, trigger) {
@@ -217,7 +217,7 @@ form.addEventListener("submit", (e) => {
   sending = true;
   submitBtn.disabled = true;
   submitBtn.classList.add("is-loading");
-  submitLabel.textContent = "Masuk";
+  submitLabel.textContent = "Entering room";
 
   const room = activeRoom;
   // TODO: kirim { room: room.id, username: name } ke server dan tunggu respons di sini.
