@@ -1,3 +1,4 @@
+
 <!-- login.html -->
 <!DOCTYPE html>
 <html lang="en">
@@ -7,13 +8,17 @@
   <title>Admin Sign In — Discord Mini</title>
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#eef3ff">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
   <link rel="stylesheet" href="../css/room.css">
   <link rel="stylesheet" href="../css/login.css">
 </head>
+
 <body class="login-page">
+
   <!-- Gradient mesh atmosphere -->
   <div class="mesh" aria-hidden="true">
     <span class="blob b1"></span>
@@ -23,13 +28,15 @@
     <span class="blob b5"></span>
     <span class="grain"></span>
   </div>
+
   <div class="deco" aria-hidden="true">
     <span class="orb orb-a"></span>
     <span class="orb orb-b"></span>
   </div>
 
   <div class="app">
-    <!-- Navigation bar (sama dengan halaman lain) -->
+
+    <!-- Navigation bar -->
     <header class="nav">
       <a class="brand" href="../index.html" aria-label="Discord Mini, back to room list">
         <span class="logo">
@@ -47,46 +54,89 @@
             <circle cx="16" cy="11" r="1.300" fill="#1b2342" opacity=".75"/>
           </svg>
         </span>
+
         <span class="brand-text">
           <span class="brand-name">Discord Mini</span>
-          <span class="online"><i class="pulse" aria-hidden="true"></i><b id="totalOnline">0</b>&nbsp;online now</span>
+          <span class="online">
+            <i class="pulse" aria-hidden="true"></i>
+            <b id="totalOnline">0</b>&nbsp;online now
+          </span>
         </span>
       </a>
+
       <a class="btn-signin" href="login.html" aria-current="page">
         Sign In
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6"/>
+        </svg>
       </a>
     </header>
 
-    <!-- Card login di tengah halaman -->
+    <!-- Login card -->
     <main class="stage-login">
       <section class="login-card" id="card" aria-labelledby="lTitle">
+
         <span class="lock-orb" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1b2342" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.500" y="10.500" width="15" height="10" rx="3"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/></svg>
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1b2342" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4.500" y="10.500" width="15" height="10" rx="3"/>
+            <path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>
+          </svg>
         </span>
+
         <h1 id="lTitle">Admin Sign In</h1>
         <p class="sub">For Discord Mini administrators only.</p>
 
         <form id="loginForm" novalidate>
+
           <div class="fg">
             <label for="user">Username</label>
             <div class="field" id="fUser">
-              <input id="user" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Enter admin username" required>
+              <input
+                id="user"
+                name="username"
+                type="text"
+                autocomplete="username"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="Enter admin username"
+                required
+              >
             </div>
           </div>
 
           <div class="fg">
             <label for="pass">Password</label>
             <div class="field" id="fPass">
-              <input id="pass" name="password" type="password" autocomplete="current-password" placeholder="Enter password" required>
-              <button type="button" class="eye" id="eye" aria-label="Show password">
-                <svg class="e-show" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                <svg class="e-hide" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>
+              <input
+                id="pass"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Enter password"
+                required
+              >
+
+              <button
+                type="button"
+                class="eye"
+                id="eye"
+                aria-label="Show password"
+              >
+                <svg class="e-show" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+
+                <svg class="e-hide" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                  <path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M4 4l16 16"/>
+                </svg>
               </button>
             </div>
+
             <div class="fg-row">
               <p class="caps" id="caps" hidden>Caps Lock is on</p>
-              <a href="#" class="forgot" id="forgot">Forgot Password?</a>
             </div>
           </div>
 
@@ -96,6 +146,7 @@
             <span class="spin" aria-hidden="true"></span>
             <span id="lLabel">Sign In</span>
           </button>
+
         </form>
       </section>
     </main>
@@ -106,5 +157,6 @@
   <script src="../js/config.js"></script>
   <script src="../js/rooms.js"></script>
   <script src="../js/login.js"></script>
+
 </body>
 </html>

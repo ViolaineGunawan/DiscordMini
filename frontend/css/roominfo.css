@@ -1,18 +1,87 @@
-/* roominfo.css */
-.info-grid { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
-.about { align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 28px 26px; overflow-y: auto; }
-.thumb.xxl { width: 140px; height: 140px; border-radius: 44px; }
-.about h2 { margin: 8px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; overflow-wrap: anywhere; }
-.a-desc { max-width: 46ch; font-size: 15px; line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-wrap; }
-.a-desc.none { color: var(--ink-3); font-style: italic; }
-.a-online {
-  display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px;
-  font-size: 13.5px; font-weight: 600; color: var(--ink-3); background: rgba(255, 255, 255, 0.7); border: 1px solid #fff;
+
+.info-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
 }
-.a-online b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.about {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  padding: 28px 26px;
+  overflow-y: auto;
+}
+
+.thumb.xxl {
+  width: 140px;
+  height: 140px;
+  border-radius: 44px;
+}
+
+.about h2 {
+  margin: 8px 0 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.a-desc {
+  max-width: 46ch;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.a-desc.none {
+  color: var(--ink-3);
+  font-style: italic;
+}
+
+.a-online {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid #fff;
+}
+
+.a-online b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 900px) {
-  .info-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .about { padding: 20px 18px; max-height: 46vh; }
-  .thumb.xxl { width: 96px; height: 96px; border-radius: 32px; }
-  .about h2 { font-size: 21px; }
+
+  .info-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .about {
+    padding: 20px 18px;
+    max-height: 46vh;
+  }
+
+  .thumb.xxl {
+    width: 96px;
+    height: 96px;
+    border-radius: 32px;
+  }
+
+  .about h2 {
+    font-size: 21px;
+  }
+
 }
