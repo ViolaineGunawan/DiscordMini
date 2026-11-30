@@ -290,6 +290,17 @@ window.addEventListener("scroll", () => {
 
 /* ---------- Init ---------- */
 $("#year").textContent = new Date().getFullYear();
-render(true);
-updateCounts();
-setInterval(drift, 3500);
+
+(async () => {
+  countEl.textContent = "Loading rooms…";
+  try {
+    await loadRoomsFromApi();
+  } catch (err) {
+    console.error("Gagal memuat room:", err);
+    list.replaceChildren();
+    countEl.textContent = "Could not load rooms. Please try again later.";
+    return;
+  }
+  render(true);
+  updateCounts();
+})();

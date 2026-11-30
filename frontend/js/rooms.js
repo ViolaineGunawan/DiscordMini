@@ -35,6 +35,13 @@ function formatNumber(n) {
 function fillThumb(box, room) {
   box.style.setProperty("--g1", room.g[0]);
   box.style.setProperty("--g2", room.g[1]);
+    if (!room.photo) {
+    const s = document.createElement("span");
+    s.className = "initial";
+    s.textContent = [...room.name][0];
+    box.replaceChildren(s);
+    return;
+  }
   const img = new Image();
   img.alt = "";
   img.decoding = "async";
@@ -111,4 +118,40 @@ const ROOMS_KEY = "discordmini:rooms";
     ROOMS.splice(0, ROOMS.length, ...out);
   } catch (_) { /* data rusak / storage diblokir → pakai data awal */ }
 })();
+  /* ----------------------------------------------------------
+   Ambil daftar room dari backend: GET /rooms
+   ---------------------------------------------------------- */
+async function loadRoomsFromApi() {
+  let data;
+  if (typeof USE_MOCK !== "undefined" && USE_MOCK) {
+    await new Promise((r) => setTimeout(r, 300));
+    data = [
+      { room_id: 1, nama_room: "Diskusi Informatika", deskripsi: "Tempat diskusi mahasiswa Informatika", status_aktif: true },
+      { room_id: 2, nama_room: "Ngobrol Santai", deskripsi: "Bebas ngobrol apa saja", status_aktif: true },
+      { room_id: 3, nama_room: "Tugas Kuliah", deskripsi: "Tanya jawab tugas", status_aktif: true },
+    ];
+  } else {
+    const res = await fetch(API_BASE_URL + "/rooms");
+    if (!res.ok) throw new Error("server");
+    data = await res.json();
+  }
+
+  const grads = [["#cfe6ff", "#e3d4ff"], ["#ffd3e6", "#ffe6c9"], ["#c9f3e4", "#cfe6ff"], ["#e3d4ff", "#ffd3e6"], ["#ffe6c9", "#c9f3e4"], ["#d8c8ff", "#cfe6ff"]];
+  const rooms = data
+    .filter((r) => r.status_aktif !== false)
+    .map((r) => {
+      const id = String(r.room_id);
+      return {
+        id,
+        name: r.nama_room,
+        desc: r.deskripsi || "",
+        g: grads[Number(id) % grads.length] || grads[0],
+        n: Number.isFinite(r.jumlah_online) ? r.jumlah_online : 0,
+        photo: r.foto_url || "",
+      };
+    });
+
+  ROOMS.splice(0, ROOMS.length, ...rooms);
+  try { localStorage.setItem(ROOMS_KEY, JSON.stringify(ROOMS)); } catch (_) {}
+}
 
