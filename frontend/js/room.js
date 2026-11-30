@@ -5,7 +5,7 @@
    BroadcastChannel sebagai simulasi. Ganti bagian `post()` dan
    `bc.onmessage` dengan WebSocket / backend saat sudah siap.
    ========================================================== */
-(() => {
+(async () => {
   "use strict";
 
   const $ = (s) => document.querySelector(s);
@@ -26,12 +26,27 @@
 
   // Tanpa room / username yang valid → kembali ke daftar room
   if (!room || validateUsername(name)) {
-    location.replace("/pages/index.html");
+    location.replace("../index.html");
     return;
   }
   try { sessionStorage.setItem(KEY_SESSION, JSON.stringify({ room: room.id, username: name })); } catch (_) {}
   history.replaceState(null, "", location.pathname + "?id=" + encodeURIComponent(room.id));
   document.title = room.name + " — Discord Mini";
+  
+  /* ---------- Join ke room (WebSocket / mock) ---------- */
+  let joined;
+  try {
+    joined = await DiscordApi.joinRoom(room.id, name);
+  } catch (e) {
+    const code = (e && e.code) || "UNKNOWN";
+    location.replace("../index.html?join_error=" + encodeURIComponent(code) + "&room=" + encodeURIComponent(room.id));
+    return;
+  }
+  try {
+    sessionStorage.setItem(DiscordApi.keys.token, joined.client_token);
+    sessionStorage.setItem(DiscordApi.keys.user, joined.username);
+  } catch (_) {}
+
 
   /* ---------- Elemen ---------- */
   const chat = $("#chat");
