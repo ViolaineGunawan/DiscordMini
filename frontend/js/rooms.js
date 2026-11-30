@@ -1,3 +1,4 @@
+// rooms.js
 /* ==========================================================
    Discord Mini — data room bersama (dipakai index.html & room.html)
 
@@ -110,3 +111,4 @@ const ROOMS_KEY = "discordmini:rooms";
     ROOMS.splice(0, ROOMS.length, ...out);
   } catch (_) { /* data rusak / storage diblokir → pakai data awal */ }
 })();
+

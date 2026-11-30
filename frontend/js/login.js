@@ -1,3 +1,4 @@
+// login.js
 /* ==========================================================
    Discord Mini — Admin Sign In
 
@@ -13,10 +14,9 @@
 (() => {
   "use strict";
 
-  const API_URL = null;                 // mis. "/api/admin/login"
+  const LOGIN_URL = API_BASE_URL + "/auth/login";
   const DASHBOARD_URL = "dashboard.html";
   const KEY = "discordmini:admin";
-  const DEMO = { username: "admin", password: "admin123" }; // HAPUS saat backend siap
 
   const MAX_TRIES = 5;      // batas percobaan gagal berturut-turut
   const LOCK_SECONDS = 30;  // lama jeda (hanya pengaman tampilan, bukan keamanan)
@@ -61,20 +61,26 @@
     label.textContent = text || "Sign In";
   }
 
+  // Mengembalikan data login (objek) jika benar, null jika salah, atau melempar error jika server bermasalah
   async function authenticate(username, password) {
-    if (API_URL) {
-      const res = await fetch(API_URL, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
-      if (res.ok) return true;
-      if (res.status === 401 || res.status === 403) return false;
-      throw new Error("server");
+    // MODE PALSU: hanya untuk tes tampilan
+    if (USE_MOCK) {
+      await new Promise((r) => setTimeout(r, 600));
+      if (username === "admin" && password === "admin123") {
+        return { access_token: "mock-token", token_type: "bearer", expires_in: 3600, admin_id: 1, username: username };
+      }
+      return null;
     }
-    await new Promise((r) => setTimeout(r, 700)); // simulasi jaringan
-    return username === DEMO.username && password === DEMO.password;
+
+    // MODE ASLI: ke backend temanmu
+    const res = await fetch(LOGIN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    if (res.ok) return await res.json();
+    if (res.status === 401 || res.status === 403) return null;
+    throw new Error("server");
   }
 
   /* ---------- Lock sementara setelah banyak gagal ---------- */
@@ -111,17 +117,24 @@
 
     setError("");
     busy(true, "Loading..");
-    let ok = false;
+    let result = null;
     try {
-      ok = await authenticate(u, p);
+      result = await authenticate(u, p);
     } catch (_) {
       busy(false);
       setError("Unable to connect to the server. Please try again later.");
       return;
     }
 
-    if (ok) {
-      try { sessionStorage.setItem(KEY, JSON.stringify({ user: u, at: Date.now() })); } catch (_) {}
+    if (result) {
+      try {
+        sessionStorage.setItem(KEY, JSON.stringify({
+          user: result.username,
+          token: result.access_token,
+          expiresAt: Date.now() + result.expires_in * 1000,
+          at: Date.now(),
+        }));
+      } catch (_) {}
       busy(true, "Signing in..");
       location.href = DASHBOARD_URL;
       return;
