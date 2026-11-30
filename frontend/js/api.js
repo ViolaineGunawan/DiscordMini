@@ -1,4 +1,5 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
 // api.js
 /* Komunikasi dengan backend. Saat USE_MOCK = true, semuanya palsu. */
 const DiscordApi = (() => {
@@ -117,5 +118,7 @@ const DiscordApi = (() => {
   };
   return api;
 })();
+=======
+>>>>>>> parent of 6689d00 (join room)
 =======
 >>>>>>> parent of 6689d00 (join room)
