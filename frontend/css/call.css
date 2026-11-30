@@ -3,7 +3,7 @@
    Discord Mini — Call page (melengkapi room.css)
    ========================================================== */
 
-.app { width: min(1180px, 100%); }
+/* .app { width: min(1180px, 100%); } */
 
 .timer-chip {
   display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 16px; border-radius: 999px;

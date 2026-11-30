@@ -23,29 +23,50 @@ const CallStore = (() => {
       else localStorage.removeItem(key(id));
     } catch (_) { /* storage diblokir */ }
   }
-  function prune(s) {
-    if (!s || typeof s !== "object" || !s.members) return null;
-    const now = Date.now();
-    for (const [cid, m] of Object.entries(s.members)) {
-      if (!m || now - (m.seen || 0) > TTL) delete s.members[cid];
-    }
-    return Object.keys(s.members).length ? s : null;
+  // function prune(s) {
+  //   if (!s || typeof s !== "object" || !s.members) return null;
+  //   const now = Date.now();
+  //   for (const [cid, m] of Object.entries(s.members)) {
+  //     if (!m || now - (m.seen || 0) > TTL) delete s.members[cid];
+  //   }
+  //   return Object.keys(s.members).length ? s : null;
+  // }
+function prune(s) {
+  if (!s || typeof s !== "object" || !s.members) return null;
+  const now = Date.now();
+  for (const [cid, m] of Object.entries(s.members)) {
+    if (!m || now - (m.seen || 0) > TTL) delete s.members[cid];
   }
-
+  if (s.host && !s.members[s.host]) return null;   // host hilang -> call berakhir untuk semua
+  return Object.keys(s.members).length ? s : null;
+}
   return {
     key,
     // Call yang sedang berlangsung (atau null)
     get(id) { return prune(load(id)); },
     // Daftar / perbarui diri sebagai peserta. Membuat call baru jika belum ada.
-    beat(id, cid, patch, fallbackStart) {
-      let s = prune(load(id));
-      if (!s) s = { startedAt: fallbackStart || Date.now(), members: {} };
-      const m = Object.assign(s.members[cid] || {}, patch || {});
-      m.seen = Date.now();
-      s.members[cid] = m;
-      save(id, s);
-      return s;
-    },
+    // beat(id, cid, patch, fallbackStart) {
+    //   let s = prune(load(id));
+    //   if (!s) s = { startedAt: fallbackStart || Date.now(), members: {} };
+    //   const m = Object.assign(s.members[cid] || {}, patch || {});
+    //   m.seen = Date.now();
+    //   s.members[cid] = m;
+    //   save(id, s);
+    //   return s;
+    // },
+    beat(id, cid, patch, fallbackStart, canCreate) {
+  let s = prune(load(id));
+  if (!s) {
+    if (!canCreate) return null;                    // yang bukan host tidak boleh membuat call baru
+    s = { startedAt: fallbackStart || Date.now(), host: cid, hostName: (patch && patch.name) || "", members: {} };
+  }
+  const m = Object.assign(s.members[cid] || {}, patch || {});
+  m.seen = Date.now();
+  s.members[cid] = m;
+  save(id, s);
+  return s;
+},
+end(id) { save(id, null); },   // dipanggil host
     leave(id, cid) {
       const s = load(id);
       if (!s || !s.members) return;

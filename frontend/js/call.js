@@ -61,7 +61,7 @@
   /* ---------- Header ---------- */
   fillThumb($("#rThumb"), room);
   $("#rName").textContent = room.name;
-  $("#meName").textContent = "@" + name;
+  // $("#meName").textContent = "@" + name;
   $("#rMembers").textContent = formatNumber(room.n + 1);
   $("#totalOnline").textContent = formatNumber(ROOMS.reduce((s, r) => s + r.n, 0) + 1);
 
@@ -71,8 +71,11 @@
   $("#bigName").textContent = name;
 
   /* ---------- Status call & timer ---------- */
+  // const existing = CallStore.get(room.id);
+  // let startedAt = existing ? existing.startedAt : Date.now();
   const existing = CallStore.get(room.id);
-  let startedAt = existing ? existing.startedAt : Date.now();
+const isHost = !existing;                 // yang membuka call pertama = host
+let startedAt = existing ? existing.startedAt : Date.now();
   function tickTimer() { $("#timerText").textContent = formatDuration(Date.now() - startedAt); }
   tickTimer();
   setInterval(tickTimer, 500);
@@ -124,7 +127,7 @@
     for (const [cid, p] of peers) rows.push(inRow("p:" + cid, p.name, { muted: p.muted, talking: p.speaking }));
     for (const b of bots) if (b.state === "incall") rows.push(inRow("b:" + b.name, b.name, { muted: b.muted, talking: b.talking }));
     inList.replaceChildren(...rows);
-    $("#inCount").textContent = rows.length;
+    // $("#inCount").textContent = rows.length;
     $("#inCount2").textContent = rows.length;
   }
   function setTalking(key, on) {
@@ -171,7 +174,7 @@
     if (waiting.length) callList.replaceChildren(...waiting.map(callRow));
     else callList.replaceChildren(el("li", "empty-row", "All members have joined the call."));
     const ringing = bots.filter((b) => b.state === "ringing").length;
-    $("#callingCount").textContent = ringing;
+    // $("#callingCount").textContent = ringing;
     $("#callingCount2").textContent = ringing;
     refreshMenu();
   }
@@ -406,9 +409,14 @@
 
   /* ---------- Peserta lain (tab lain, browser yang sama) ---------- */
   let sig = null;
-  function readPeers() {
-    const s = CallStore.get(room.id);
-    if (s) startedAt = s.startedAt;
+  // function readPeers() {
+    function readPeers() {
+  const s = CallStore.get(room.id);
+  if (!s) { if (!isHost) kicked(); return; }
+  startedAt = s.startedAt;
+  /* ...sisa fungsi sama seperti sebelumnya (hapus baris `if (s) startedAt = ...` yang lama)... */
+    // const s = CallStore.get(room.id);
+    // if (s) startedAt = s.startedAt;
     const next = new Map();
     if (s) for (const [cid, m] of Object.entries(s.members)) {
       if (cid === CID) continue;
@@ -423,8 +431,17 @@
     peers.clear(); next.forEach((v, k) => peers.set(k, v));
     if (nsig !== sig) { sig = nsig; renderIn(); }
   }
-  function heartbeat() { CallStore.beat(room.id, CID, { name, muted }, startedAt); }
-
+  // function heartbeat() { CallStore.beat(room.id, CID, { name, muted }, startedAt); }
+function heartbeat() {
+  const s = CallStore.beat(room.id, CID, { name, muted }, startedAt, isHost);
+  if (!s && !isHost) kicked();
+}
+function kicked() {
+  if (ended) return;
+  cleanup();
+  toast("The host ended the call.");
+  setTimeout(() => { location.href = BACK; }, 1400);
+}
   if (bc) {
     bc.onmessage = (e) => {
       const d = e.data;
@@ -438,20 +455,31 @@
 
   /* ---------- Akhiri panggilan ---------- */
   let ended = false;
+  // function cleanup() {
+  //   if (ended) return;
+  //   ended = true;
+  //   bots.forEach((b) => clearTimeout(b.timer));
+  //   if (stream) stream.getTracks().forEach((t) => t.stop());
+  //   if (ctx) ctx.close().catch(() => {});
+  //   CallStore.leave(room.id, CID);
+  // }
+
   function cleanup() {
-    if (ended) return;
-    ended = true;
-    bots.forEach((b) => clearTimeout(b.timer));
-    if (stream) stream.getTracks().forEach((t) => t.stop());
-    if (ctx) ctx.close().catch(() => {});
-    CallStore.leave(room.id, CID);
-  }
+  if (ended) return;
+  ended = true;
+  bots.forEach((b) => clearTimeout(b.timer));
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  if (ctx) ctx.close().catch(() => {});
+  if (isHost) CallStore.end(room.id); else CallStore.leave(room.id, CID);
+}
   $("#endBtn").addEventListener("click", () => { cleanup(); location.href = BACK; });
   window.addEventListener("pagehide", cleanup);
   window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
   window.addEventListener("storage", (e) => { if (e.key === CallStore.key(room.id)) readPeers(); });
 
   /* ---------- Mulai ---------- */
+  $("#endLabel").textContent = isHost ? "End Call" : "Leave Call";
+$("#endBtn").setAttribute("aria-label", isHost ? "End call for everyone" : "Leave call");
   heartbeat();            // mendaftarkan diri (membuat call jika belum ada)
   readPeers();
   renderAll();

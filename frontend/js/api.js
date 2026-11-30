@@ -77,7 +77,31 @@ const DiscordApi = (() => {
     joinRoom(roomId, username) {
       return (typeof USE_MOCK !== "undefined" && USE_MOCK) ? joinMock(roomId, username) : joinReal(roomId, username);
     },
-        // Coba join lalu langsung keluar, hanya untuk memeriksa apakah username boleh dipakai
+    
+        // Riwayat pesan: GET /rooms/{room_id}/messages (urut dari paling lama ke paling baru)
+    async getMessages(roomId, token, limit = 50) {
+      if (typeof USE_MOCK !== "undefined" && USE_MOCK) {
+        await new Promise((r) => setTimeout(r, 300));
+        const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+        return {
+          items: [
+            { pesan_id: 1, room_id: Number(roomId), username: "Sia", isi_pesan: "Halo semuanya", waktu_pesan: ago(14), waktu_diubah: null, status_dihapus: false, files: [] },
+            { pesan_id: 2, room_id: Number(roomId), username: "Andi", isi_pesan: "Halo Sia, lagi bahas apa?", waktu_pesan: ago(11), waktu_diubah: null, status_dihapus: false, files: [] },
+            { pesan_id: 3, room_id: Number(roomId), username: "Sia", isi_pesan: null, waktu_pesan: ago(8), waktu_diubah: null, status_dihapus: true, files: [] },
+            { pesan_id: 4, room_id: Number(roomId), username: "senja_biru", isi_pesan: "Salam kenal semuanya", waktu_pesan: ago(3), waktu_diubah: null, status_dihapus: false, files: [] },
+          ],
+          has_more: false,
+          next_before_id: null,
+        };
+      }
+      const res = await fetch(API_BASE_URL + "/rooms/" + encodeURIComponent(roomId) + "/messages?limit=" + limit, {
+        headers: { "X-Client-Token": token },
+      });
+      if (!res.ok) throw new Error("history " + res.status);
+      return await res.json();
+    },
+
+    // Coba join lalu langsung keluar, hanya untuk memeriksa apakah username boleh dipakai
     async checkJoin(roomId, username) {
       const info = await api.joinRoom(roomId, username);
       if (api.socket) {
@@ -86,6 +110,7 @@ const DiscordApi = (() => {
       }
       return info;
     },
+
     errorMessage(code) { return MESSAGES[code] || MESSAGES.UNKNOWN; },
     keys: { token: KEY_TOKEN, user: KEY_USER },
   };

@@ -72,6 +72,35 @@ function read(kind, key) {
 }
 
 /* ---------- Room list ---------- */
+// function buildRoom(r, i, q, animate) {
+//   const li = el("li", "room glass" + (animate ? " rise" : ""));
+//   li.style.setProperty("--i", i);
+
+//   const thumb = el("div", "thumb");
+//   thumb.setAttribute("aria-hidden", "true");
+//   fillThumb(thumb, r);
+
+//   const info = el("div", "info");
+//   const h3 = el("h3");
+//   h3.append(highlight(r.name, q));
+//   const meta = el("p", "meta");
+//   const dot = el("i", "pulse");
+//   dot.setAttribute("aria-hidden", "true");
+//   const count = el("b", null, fmt(r.n));
+//   meta.append(dot, count, document.createTextNode(" online"));
+//   info.append(h3, meta);
+
+//   const btn = el("button", "btn-join", "Join");
+//   btn.type = "button";
+//   btn.setAttribute("aria-label", "Join " + r.name);
+//   btn.setAttribute("aria-haspopup", "dialog");
+//   btn.addEventListener("click", () => openJoin(r, btn));
+
+//   li.append(thumb, info, btn);
+//   refs.set(r.id, { count });
+//   return li;
+// }
+
 function buildRoom(r, i, q, animate) {
   const li = el("li", "room glass" + (animate ? " rise" : ""));
   li.style.setProperty("--i", i);
@@ -83,12 +112,14 @@ function buildRoom(r, i, q, animate) {
   const info = el("div", "info");
   const h3 = el("h3");
   h3.append(highlight(r.name, q));
-  const meta = el("p", "meta");
+  info.append(h3);
+  if (r.desc) info.append(el("p", "desc", r.desc));
+
+  const online = el("p", "online-badge");
   const dot = el("i", "pulse");
   dot.setAttribute("aria-hidden", "true");
   const count = el("b", null, fmt(r.n));
-  meta.append(dot, count, document.createTextNode(" online"));
-  info.append(h3, meta);
+  online.append(dot, count, el("span", "lbl", " online"));
 
   const btn = el("button", "btn-join", "Join");
   btn.type = "button";
@@ -96,14 +127,16 @@ function buildRoom(r, i, q, animate) {
   btn.setAttribute("aria-haspopup", "dialog");
   btn.addEventListener("click", () => openJoin(r, btn));
 
-  li.append(thumb, info, btn);
+  li.append(thumb, info, online, btn);
   refs.set(r.id, { count });
   return li;
-}
+} 
 
 function render(animate = false) {
   const q = input.value.trim();
-  const items = q ? ROOMS.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : ROOMS;
+  // const items = q ? ROOMS.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : ROOMS;
+  const visible = ROOMS.filter((r) => r.active !== false);
+const items = q ? visible.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : visible;
 
   refs = new Map();
   list.replaceChildren(...items.map((r, i) => buildRoom(r, i, q, animate)));
@@ -121,7 +154,8 @@ function render(animate = false) {
 /* ---------- Online counts ---------- */
 function updateCounts() {
   let total = 0;
-  for (const r of ROOMS) total += r.n;
+  // for (const r of ROOMS) total += r.n;
+  for (const r of ROOMS) if (r.active !== false) total += r.n;
   totalEl.textContent = fmt(total);
   for (const r of ROOMS) {
     const ref = refs.get(r.id);
