@@ -140,7 +140,7 @@ h1,h2,h3,p { margin: 0; }
 
 /* ---------- Hero ---------- */
 
-.hero { padding: 76px 0 34px; max-width: 720px; }
+.hero {padding: 38px 0 22px; max-width: 720px;}
 .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
 .eyebrow span { opacity: .7; }
 

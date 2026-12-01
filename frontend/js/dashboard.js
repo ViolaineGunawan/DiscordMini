@@ -33,10 +33,15 @@
     admin = JSON.parse(sessionStorage.getItem(KEY_ADMIN) || "null");
   } catch (_) {}
 
-  if (!admin || typeof admin.user !== "string" || !admin.user) {
-    location.replace("login.html");
-    return;
-  }
+  // // if (!admin || typeof admin.user !== "string" || !admin.user) {
+  //   location.replace("login.html");
+  //   return;
+  // }
+  if (!admin || typeof admin.user !== "string" || !admin.user || !(admin.expiresAt > Date.now())) {
+  try { sessionStorage.removeItem(KEY_ADMIN); } catch (_) {}
+  location.replace("login.html");
+  return;
+}
 
   const USERNAME = admin.user;
   let NAME = (typeof admin.name === "string" && admin.name)
@@ -966,7 +971,173 @@
   }
 
   /* ---------- Save room ---------- */
-  $("#roomForm").addEventListener("submit", (e) => {
+  // $("#roomForm").addEventListener("submit", (e) => {
+  //   e.preventDefault();
+
+  //   const name = rmName.value.trim().replace(/\s+/g, " ");
+  //   const desc = rmDesc.value.trim().slice(0, 200);
+
+  //   if (name.length < 2) {
+  //     setRmError("Room name must be at least 2 characters.");
+  //     rmName.focus();
+  //     return;
+  //   }
+
+  //   if (ROOMS.some((r) => r !== editing && r.name.toLowerCase() === name.toLowerCase())) {
+  //     setRmError("This room name is already taken.");
+  //     rmName.focus();
+  //     return;
+  //   }
+
+  //   /* ---------- Edit existing room ---------- */
+  //   if (editing) {
+  //     const changed =
+  //       editing.name !== name ||
+  //       (editing.desc || "") !== desc ||
+  //       photoChange !== undefined ||
+  //       (editing.active !== false) !== activeDraft;
+
+  //     if (!changed) {
+  //       closeModal();
+  //       return;
+  //     }
+
+  //     editing.name = name;
+  //     editing.desc = desc;
+  //     editing.active = activeDraft;
+  //     if (photoChange !== undefined) editing.photo = photoChange;
+
+  //     editing.updatedAt = Date.now();
+  //     editing.updatedBy = NAME;
+
+  //     persist();
+  //     closeModal();
+  //     renderRail();
+  //     renderInfo();
+  //     updateOnline();
+  //     toast("Room updated");
+  //     return;
+  //   }
+
+  //   /* ---------- Create new room ---------- */
+  //   let id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
+
+  //   while (roomById(id)) {
+  //     id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
+  //   }
+
+  //   ROOMS.push({
+  //     id,
+  //     name,
+  //     desc,
+  //     active: activeDraft,
+  //     n: 0,
+  //     g: GRADS[hash(id) % GRADS.length],
+  //     photo: photoChange || "",
+  //     createdAt: Date.now(),
+  //     updatedAt: 0,
+  //     updatedBy: "",
+  //     admins: [NAME, "moderator"],
+  //     members: []
+  //   });
+
+  //   persist();
+  //   closeModal();
+  //   currentId = id;
+  //   renderAll();
+  //   toast("Room “" + name + "” created");
+  // });
+  /* ---------- API: upload room photo ---------- */
+  // photoChange berisi data URL (hasil toThumb), jadi diubah dulu menjadi file
+  async function apiUploadPhoto(roomId, dataUrl) {
+    const blob = await (await fetch(dataUrl)).blob();
+    const form = new FormData();
+    form.append("file", blob, "room.jpg");
+
+    // Jangan isi Content-Type sendiri, browser mengatur boundary multipart
+    const res = await fetch(API_BASE_URL + "/rooms/" + encodeURIComponent(roomId) + "/photo", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + (admin.token || "") },
+      body: form
+    });
+
+    if (!res.ok) {
+      let msg = "Photo could not be uploaded.";
+      try {
+        const d = await res.json();
+        if (typeof d.detail === "string") msg = d.detail;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+
+    return res.json();
+  }
+    /* ---------- API: update room ---------- */
+  async function apiUpdateRoom(roomId, nama_room, deskripsi) {
+    const res = await fetch(API_BASE_URL + "/rooms/" + encodeURIComponent(roomId), {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + (admin.token || "")
+      },
+      body: JSON.stringify({ nama_room, deskripsi })
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    if (!res.ok) {
+      let msg = "Could not update the room. Please try again.";
+      try {
+        const d = await res.json();
+        if (typeof d.detail === "string") msg = d.detail;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+
+    return res.json();
+  }
+
+  /* ---------- API: remove room photo ---------- */
+  async function apiRemovePhoto(roomId) {
+    const res = await fetch(API_BASE_URL + "/rooms/" + encodeURIComponent(roomId) + "/photo", {
+      method: "DELETE",
+      headers: { Authorization: "Bearer " + (admin.token || "") }
+    });
+
+    if (!res.ok) throw new Error("Photo could not be removed.");
+    return res.json();
+  }
+  /* ---------- API: create room ---------- */
+  async function apiCreateRoom(nama_room, deskripsi) {
+    const res = await fetch(API_BASE_URL + "/rooms/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + (admin.token || "")
+      },
+      body: JSON.stringify({ nama_room, deskripsi })
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    if (!res.ok) {
+      let msg = "Could not create the room. Please try again.";
+      try {
+        const d = await res.json();
+        if (typeof d.detail === "string") msg = d.detail;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+
+    return res.json();
+  }
+
+  /* ---------- Save room ---------- */
+  $("#roomForm").addEventListener("submit", async (e) => {
     e.preventDefault();
 
     const name = rmName.value.trim().replace(/\s+/g, " ");
@@ -984,65 +1155,88 @@
       return;
     }
 
-    /* ---------- Edit existing room ---------- */
+       /* ---------- Edit existing room (backend) ---------- */
     if (editing) {
-      const changed =
-        editing.name !== name ||
-        (editing.desc || "") !== desc ||
-        photoChange !== undefined ||
-        (editing.active !== false) !== activeDraft;
+      const roomId = editing.id;
+      const textChanged = editing.name !== name || (editing.desc || "") !== desc;
+      const photoChanged = photoChange !== undefined;
+      const statusChanged = (editing.active !== false) !== activeDraft;
 
-      if (!changed) {
+      if (!textChanged && !photoChanged && !statusChanged) {
         closeModal();
         return;
       }
 
-      editing.name = name;
-      editing.desc = desc;
-      editing.active = activeDraft;
-      if (photoChange !== undefined) editing.photo = photoChange;
+      const saveBtn = $("#rmSave");
+      saveBtn.disabled = true;
 
-      editing.updatedAt = Date.now();
-      editing.updatedBy = NAME;
+      try {
+        const problems = [];
 
-      persist();
-      closeModal();
-      renderRail();
-      renderInfo();
-      updateOnline();
-      toast("Room updated");
+        if (textChanged) await apiUpdateRoom(roomId, name, desc);
+
+        if (photoChanged) {
+          try {
+            if (photoChange === "") await apiRemovePhoto(roomId);
+            else await apiUploadPhoto(roomId, photoChange);
+          } catch (perr) {
+            problems.push(perr && perr.message ? perr.message : "Photo could not be saved.");
+          }
+        }
+
+        if (statusChanged) problems.push("Status is not saved yet");
+
+        await loadRoomsFromApi();
+        ROOMS.forEach(ensureMeta);
+        ROOMS.forEach(openChannel);
+
+        closeModal();
+        currentId = roomById(roomId) ? roomId : null;
+        renderAll();
+        toast(problems.length ? "Room updated. " + problems.join(". ") : "Room updated");
+      } catch (err) {
+        setRmError(err && err.message ? err.message : "Could not update the room. Please try again.");
+      } finally {
+        saveBtn.disabled = false;
+      }
       return;
     }
 
-    /* ---------- Create new room ---------- */
-    let id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
+    /* ---------- Create new room (backend) ---------- */
+       /* ---------- Create new room (backend) ---------- */
+    const saveBtn = $("#rmSave");
+    saveBtn.disabled = true;
 
-    while (roomById(id)) {
-      id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
+    try {
+      const created = await apiCreateRoom(name, desc);
+
+      // Foto diunggah terpisah. Kalau gagal, room tetap sudah terbuat.
+      let photoFailed = "";
+      if (photoChange) {
+        try {
+          await apiUploadPhoto(created.room_id, photoChange);
+        } catch (perr) {
+          photoFailed = perr && perr.message ? perr.message : "Photo could not be uploaded.";
+        }
+      }
+
+      await loadRoomsFromApi();
+      ROOMS.forEach(ensureMeta);
+      ROOMS.forEach(openChannel);
+
+      closeModal();
+      currentId = String(created.room_id);
+      renderAll();
+      toast(photoFailed
+        ? "Room created, but the photo failed: " + photoFailed
+        : "Room “" + name + "” created");
+    } catch (err) {
+      setRmError(err && err.message ? err.message : "Could not create the room. Please try again.");
+    } finally {
+      saveBtn.disabled = false;
     }
-
-    ROOMS.push({
-      id,
-      name,
-      desc,
-      active: activeDraft,
-      n: 0,
-      g: GRADS[hash(id) % GRADS.length],
-      photo: photoChange || "",
-      createdAt: Date.now(),
-      updatedAt: 0,
-      updatedBy: "",
-      admins: [NAME, "moderator"],
-      members: []
-    });
-
-    persist();
-    closeModal();
-    currentId = id;
-    renderAll();
-    toast("Room “" + name + "” created");
   });
-
+  
   $("#addRoom").addEventListener("click", () => openRoomModal(null));
   $("#emptyAdd").addEventListener("click", () => openRoomModal(null));
 
@@ -1068,38 +1262,65 @@
     openModal(delModal, $("#dlNo"));
   });
 
-  $("#dlYes").addEventListener("click", () => {
+  /* ---------- API: delete room ---------- */
+  async function apiDeleteRoom(roomId) {
+    const res = await fetch(API_BASE_URL + "/rooms/" + encodeURIComponent(roomId), {
+      method: "DELETE",
+      headers: { Authorization: "Bearer " + (admin.token || "") }
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    if (!res.ok) {
+      let msg = "Could not delete the room. Please try again.";
+      try {
+        const d = await res.json();
+        if (typeof d.detail === "string") msg = d.detail;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+  }
+
+  $("#dlYes").addEventListener("click", async () => {
     const r = current();
     if (!r) return;
 
-    const idx = ROOMS.indexOf(r);
-    ROOMS.splice(idx, 1);
-
-    const bc = channels.get(r.id);
-
-    if (bc) {
-      bc.close();
-      channels.delete(r.id);
-    }
-
-    const messages = store.get(r.id) || [];
-
-    messages.forEach((m) => {
-      if (m.url && m.file) URL.revokeObjectURL(m.url);
-    });
-
-    store.delete(r.id);
+    const yes = $("#dlYes");
+    yes.disabled = true;
 
     try {
-      sessionStorage.removeItem(KEY_PICK);
-    } catch (_) {}
+      await apiDeleteRoom(r.id);
 
-    persist();
-    closeModal();
+      const bc = channels.get(r.id);
+      if (bc) {
+        bc.close();
+        channels.delete(r.id);
+      }
 
-    currentId = null;
-    renderAll();
-    toast("Room “" + r.name + "” deleted");
+      (store.get(r.id) || []).forEach((m) => {
+        if (m.url && m.file) URL.revokeObjectURL(m.url);
+      });
+      store.delete(r.id);
+
+      try {
+        sessionStorage.removeItem(KEY_PICK);
+      } catch (_) {}
+
+      await loadRoomsFromApi();
+      ROOMS.forEach(ensureMeta);
+
+      closeModal();
+      currentId = null;
+      renderAll();
+      toast("Room “" + r.name + "” deleted");
+    } catch (err) {
+      closeModal();
+      toast(err && err.message ? err.message : "Could not delete the room.");
+    } finally {
+      yes.disabled = false;
+    }
   });
 
   /* ==========================================================
@@ -1213,20 +1434,10 @@
   };
 
   /* ---------- Update account API ---------- */
-  async function updateProfile(body) {
-    if (typeof USE_MOCK !== "undefined" && USE_MOCK) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      if (body.current_password !== "admin123") {
-        throw new Error("Current password is incorrect.");
-      }
-
-      return;
-    }
-
-    // Username tidak dikirim karena tidak bisa diubah.
-    const res = await fetch(API_BASE_URL + "/auth/me", {
-      method: "PATCH",
+  /* ---------- API: admin profile ---------- */
+  async function adminRequest(path, body) {
+    const res = await fetch(API_BASE_URL + path, {
+      method: "PUT",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + (admin.token || "")
@@ -1234,16 +1445,20 @@
       body: JSON.stringify(body)
     });
 
-    if (res.status === 401 || res.status === 403) {
-      throw new Error("Current password is incorrect.");
+    if (!res.ok) {
+      let msg = "";
+      try {
+        const d = await res.json();
+        if (typeof d.detail === "string") msg = d.detail;
+        else if (Array.isArray(d.detail) && d.detail[0] && d.detail[0].msg) msg = d.detail[0].msg;
+      } catch (_) {}
+      throw new Error(msg || "Could not update your account. Please try again.");
     }
 
-    if (!res.ok) {
-      throw new Error("Could not update your account. Please try again.");
-    }
+    return res.json();
   }
 
-  /* ---------- Open profile modal ---------- */
+    /* ---------- Open profile modal ---------- */
   $("#profileBtn").addEventListener("click", () => {
     pfUser.value = USERNAME;
     pfName.value = NAME;
@@ -1252,18 +1467,16 @@
     setPfError("");
     openModal(pfModal, pfName);
   });
-
   /* ---------- Save profile ---------- */
   $("#profileForm").addEventListener("submit", async (e) => {
     e.preventDefault();
 
-    const n = pfName.value.trim();
+    const n = pfName.value.trim().replace(/\s+/g, " ");
     const np = pfNew.value;
     const cp = pfCur.value;
-    const nErr = validateUsername(n);
 
-    if (nErr) {
-      setPfError(nErr.replace("Username", "Name"));
+    if (n.length < 2) {
+      setPfError("Name must be at least 2 characters.");
       pfName.focus();
       return;
     }
@@ -1274,51 +1487,57 @@
       return;
     }
 
-    if (n === NAME && !np) {
+    const nameChanged = n !== NAME;
+
+    if (!nameChanged && !np) {
       closeModal();
       return;
     }
 
-    if (!cp) {
-      setPfError("Enter your current password to save changes.");
+    if (np && !cp) {
+      setPfError("Enter your current password to change it.");
       pfCur.focus();
       return;
     }
 
     const btn = $("#pfSave");
     btn.disabled = true;
+    let nameSaved = false;
 
     try {
-      await updateProfile({
-        name: n,
-        current_password: cp,
-        new_password: np || null
-      });
+      if (nameChanged) {
+        await adminRequest("/profile/", { nama_admin: n });
+        nameSaved = true;
 
-      NAME = n;
-      admin.name = n;
+        NAME = n;
+        admin.name = n;
 
-      // Pesan lama milik admin ikut memakai nama baru.
-      store.forEach((list) => {
-        list.forEach((m) => {
-          if (m.cid === CID) m.name = n;
+        store.forEach((list) => {
+          list.forEach((m) => {
+            if (m.cid === CID) m.name = n;
+          });
         });
-      });
 
-      if (current()) renderChat();
+        if (current()) renderChat();
 
-      try {
-        sessionStorage.setItem(KEY_ADMIN, JSON.stringify(admin));
-      } catch (_) {}
+        try {
+          sessionStorage.setItem(KEY_ADMIN, JSON.stringify(admin));
+        } catch (_) {}
+      }
+
+      if (np) {
+        await adminRequest("/profile/password", {
+          current_password: cp,
+          new_password: np
+        });
+      }
 
       closeModal();
-      toast("Account updated");
+      toast(np && nameChanged ? "Name and password updated"
+          : np ? "Password updated" : "Name updated");
     } catch (err) {
-      setPfError(
-        err && err.message
-          ? err.message
-          : "Could not update your account. Please try again."
-      );
+      const msg = err && err.message ? err.message : "Could not update your account. Please try again.";
+      setPfError(nameSaved ? "Name saved, but the password was not changed: " + msg : msg);
     } finally {
       btn.disabled = false;
     }
@@ -1327,20 +1546,51 @@
   /* ==========================================================
      Start
      ========================================================== */
-  ROOMS.forEach(openChannel);
+//   ROOMS.forEach(openChannel);
 
-  const wanted = new URLSearchParams(location.search).get("room");
-  let start = null;
+//   const wanted = new URLSearchParams(location.search).get("room");
+//   let start = null;
 
-  try {
-    start = sessionStorage.getItem(KEY_PICK);
-  } catch (_) {}
+//   try {
+//     start = sessionStorage.getItem(KEY_PICK);
+//   } catch (_) {}
 
-  // No automatic selection of the first room.
-  currentId = roomById(wanted) ? wanted : roomById(start) ? start : null;
+//   // No automatic selection of the first room.
+//   currentId = roomById(wanted) ? wanted : roomById(start) ? start : null;
 
-  if (wanted) history.replaceState(null, "", location.pathname);
+//   if (wanted) history.replaceState(null, "", location.pathname);
 
-  renderAll();
-  refresh();
+//   renderAll();
+//   refresh();
+// })();
+
+  /* ==========================================================
+     Start
+     ========================================================== */
+  (async () => {
+    try {
+      await loadRoomsFromApi();
+    } catch (err) {
+      console.error("Failed to load rooms:", err);
+      toast("Could not load rooms from the server. Showing saved data.");
+    }
+
+    ROOMS.forEach(ensureMeta);
+    ROOMS.forEach(openChannel);
+
+    const wanted = new URLSearchParams(location.search).get("room");
+    let start = null;
+
+    try {
+      start = sessionStorage.getItem(KEY_PICK);
+    } catch (_) {}
+
+    // No automatic selection of the first room.
+    currentId = roomById(wanted) ? wanted : roomById(start) ? start : null;
+
+    if (wanted) history.replaceState(null, "", location.pathname);
+
+    renderAll();
+    refresh();
+  })();
 })();

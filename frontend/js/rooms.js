@@ -210,6 +210,7 @@ const ROOMS_KEY = "discordmini:rooms";
    GET /rooms
    ========================================================== */
 
+
 async function loadRoomsFromApi() {
   let data;
 
@@ -217,30 +218,13 @@ async function loadRoomsFromApi() {
     await new Promise((r) => setTimeout(r, 300));
 
     data = [
-      {
-        room_id: 1,
-        nama_room: "Diskusi Informatika",
-        deskripsi: "Tempat diskusi mahasiswa Informatika",
-        status_aktif: true,
-        dibuat_pada: "2026-10-12T09:30:00+07:00"
-      },
-      {
-        room_id: 2,
-        nama_room: "Ngobrol Santai",
-        deskripsi: "Bebas ngobrol apa saja",
-        status_aktif: true,
-        dibuat_pada: "2026-10-12T09:30:00+07:00"
-      },
-      {
-        room_id: 3,
-        nama_room: "Tugas Kuliah",
-        deskripsi: "Tanya jawab tugas",
-        status_aktif: true,
-        dibuat_pada: "2026-10-12T09:30:00+07:00"
-      },
+      { room_id: 1, nama_room: "Diskusi Informatika", deskripsi: "Tempat diskusi mahasiswa Informatika", status_aktif: true, waktu_dibuat: "2026-11-22T08:30:00Z", waktu_diubah: null, foto_room_url: null },
+      { room_id: 2, nama_room: "Ngobrol Santai", deskripsi: "Bebas ngobrol apa saja", status_aktif: true, waktu_dibuat: "2026-11-22T08:30:00Z", waktu_diubah: null, foto_room_url: null },
+      { room_id: 3, nama_room: "Tugas Kuliah", deskripsi: "Tanya jawab tugas", status_aktif: true, waktu_dibuat: "2026-11-22T08:30:00Z", waktu_diubah: null, foto_room_url: null },
     ];
   } else {
-    const res = await fetch(API_BASE_URL + "/rooms");
+    // Pakai slash di akhir agar tidak terkena redirect 307 dari FastAPI
+    const res = await fetch(API_BASE_URL + "/rooms/");
 
     if (!res.ok) {
       throw new Error("server");
@@ -262,16 +246,34 @@ async function loadRoomsFromApi() {
     ["#d8c8ff", "#cfe6ff"],
   ];
 
+  // Waktu tanpa zona dianggap UTC supaya tidak bergeser
+  const timeOf = (v) => {
+    if (!v) return 0;
+    const s = /([zZ]|[+-]\d\d:?\d\d)$/.test(v) ? v : v + "Z";
+    return Date.parse(s) || 0;
+  };
+
+  // foto_room_url bisa berupa path relatif (misal /uploads/x.jpg)
+  const photoOf = (u) => {
+    if (!u) return "";
+    if (/^https?:\/\//i.test(u)) return u;
+    return API_BASE_URL + (u.startsWith("/") ? "" : "/") + u;
+  };
+
   const rooms = data.map((r) => {
     const id = String(r.room_id);
 
-    return {id, name: r.nama_room, desc: r.deskripsi || "", active: r.status_aktif !== false,
-      createdAt: Date.parse(r.dibuat_pada || "") || 0,
-      updatedAt: Date.parse(r.diubah_pada || "") || 0,
-      updatedBy: r.diubah_oleh || "",
+    return {
+      id,
+      name: r.nama_room,
+      desc: r.deskripsi || "",
+      active: r.status_aktif !== false,
+      createdAt: timeOf(r.waktu_dibuat),
+      updatedAt: timeOf(r.waktu_diubah),
+      updatedBy: "",
       g: grads[Number(id) % grads.length] || grads[0],
       n: Number.isFinite(r.jumlah_online) ? r.jumlah_online : 0,
-      photo: r.foto_url || "",
+      photo: photoOf(r.foto_room_url),
     };
   });
 

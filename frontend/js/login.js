@@ -29,14 +29,22 @@
 
   $("#totalOnline").textContent = formatNumber(ROOMS.reduce((s, r) => s + r.n, 0));
 
-  // Sudah masuk → langsung ke dashboard
-  try {
-    if (sessionStorage.getItem(KEY)) {
-      location.replace(DASHBOARD_URL);
-      return;
-    }
-  } catch (_) {}
-
+  // // Sudah masuk → langsung ke dashboard
+  // try {
+  //   if (sessionStorage.getItem(KEY)) {
+  //     location.replace(DASHBOARD_URL);
+  //     return;
+  //   }
+  // } catch (_) {}
+// Sudah masuk → langsung ke dashboard
+try {
+  const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+  if (s && s.token && s.expiresAt > Date.now()) {
+    location.replace(DASHBOARD_URL);
+    return;
+  }
+  sessionStorage.removeItem(KEY);
+} catch (_) {}
   /* ---------- Toast ---------- */
   const toastEl = $("#toast");
   let toastTimer;
@@ -171,12 +179,19 @@
 
     if (result) {
       try {
+        // sessionStorage.setItem(KEY, JSON.stringify({
+        //   user: result.username,
+        //   token: result.access_token,
+        //   expiresAt: Date.now() + result.expires_in * 1000,
+        //   at: Date.now()
+        // }));
         sessionStorage.setItem(KEY, JSON.stringify({
-          user: result.username,
-          token: result.access_token,
-          expiresAt: Date.now() + result.expires_in * 1000,
-          at: Date.now()
-        }));
+  user: result.username,
+  name: result.nama_admin || result.username,
+  token: result.access_token,
+  expiresAt: Date.now() + result.expires_in * 1000,
+  at: Date.now()
+}));
       } catch (_) {}
 
       busy(true, "Signing in..");
