@@ -1,3 +1,4 @@
+
 // dashboard.js
 /* ==========================================================
    Discord Mini — Dashboard Admin
@@ -31,12 +32,16 @@
   try {
     admin = JSON.parse(sessionStorage.getItem(KEY_ADMIN) || "null");
   } catch (_) {}
+
   if (!admin || typeof admin.user !== "string" || !admin.user) {
     location.replace("login.html");
     return;
   }
 
-  let NAME = admin.user;
+  const USERNAME = admin.user;
+  let NAME = (typeof admin.name === "string" && admin.name)
+    ? admin.name
+    : admin.user;
 
   /* ---------- Helpers ---------- */
   function el(tag, cls, text) {
@@ -839,10 +844,10 @@
   function setActive(on) {
     activeDraft = on;
     rmActive.setAttribute("aria-checked", String(on));
-
-    $("#rmStateText").textContent = on
-      ? "Active — visible to everyone"
-      : "Inactive — hidden from the public room list";
+    const pill = $("#rmStatePill");
+    pill.className = "status-pill " + (on ? "on" : "off");
+    pill.textContent = on ? "Active" : "Inactive";
+    $("#rmStateText").textContent = on ? "Visible to everyone" : "Hidden from the public room list";
   }
 
   function setRmError(t) {
@@ -857,7 +862,6 @@
 
     $("#rmTitle").textContent = room ? "Edit room" : "Create a new room";
 
-    // Hide the lead text while editing.
     $("#rmLead").hidden = !!room;
     $("#rmSave").textContent = room ? "Save" : "Create";
     rmName.value = room ? room.name : "";
@@ -1093,7 +1097,6 @@
     persist();
     closeModal();
 
-    // Return to Select a room placeholder.
     currentId = null;
     renderAll();
     toast("Room “" + r.name + "” deleted");
@@ -1200,18 +1203,20 @@
      ========================================================== */
   const pfModal = $("#profileModal");
   const pfUser = $("#pfUser");
+  const pfName = $("#pfName");
   const pfNew = $("#pfNew");
   const pfCur = $("#pfCur");
   const pfErr = $("#pfErr");
 
-  const setPfError = (t) => pfErr.textContent = t || "";
+  const setPfError = (t) => {
+    pfErr.textContent = t || "";
+  };
 
   /* ---------- Update account API ---------- */
   async function updateProfile(body) {
     if (typeof USE_MOCK !== "undefined" && USE_MOCK) {
       await new Promise((resolve) => setTimeout(resolve, 500));
 
-      // Mock mode only.
       if (body.current_password !== "admin123") {
         throw new Error("Current password is incorrect.");
       }
@@ -1219,7 +1224,7 @@
       return;
     }
 
-    // TODO: Adjust endpoint according to backend.
+    // Username tidak dikirim karena tidak bisa diubah.
     const res = await fetch(API_BASE_URL + "/auth/me", {
       method: "PATCH",
       headers: {
@@ -1233,34 +1238,33 @@
       throw new Error("Current password is incorrect.");
     }
 
-    if (res.status === 409) throw new Error("That username is already taken.");
-    if (!res.ok) throw new Error("Could not update your account. Please try again.");
-
-    // If the backend returns updated user data,
-    // it can be processed here.
+    if (!res.ok) {
+      throw new Error("Could not update your account. Please try again.");
+    }
   }
 
   /* ---------- Open profile modal ---------- */
   $("#profileBtn").addEventListener("click", () => {
-    pfUser.value = NAME;
+    pfUser.value = USERNAME;
+    pfName.value = NAME;
     pfNew.value = "";
     pfCur.value = "";
     setPfError("");
-    openModal(pfModal, pfUser);
+    openModal(pfModal, pfName);
   });
 
   /* ---------- Save profile ---------- */
   $("#profileForm").addEventListener("submit", async (e) => {
     e.preventDefault();
 
-    const u = pfUser.value.trim();
+    const n = pfName.value.trim();
     const np = pfNew.value;
     const cp = pfCur.value;
-    const uErr = validateUsername(u);
+    const nErr = validateUsername(n);
 
-    if (uErr) {
-      setPfError(uErr);
-      pfUser.focus();
+    if (nErr) {
+      setPfError(nErr.replace("Username", "Name"));
+      pfName.focus();
       return;
     }
 
@@ -1270,7 +1274,7 @@
       return;
     }
 
-    if (u === NAME && !np) {
+    if (n === NAME && !np) {
       closeModal();
       return;
     }
@@ -1286,13 +1290,22 @@
 
     try {
       await updateProfile({
-        username: u,
+        name: n,
         current_password: cp,
         new_password: np || null
       });
 
-      NAME = u;
-      admin.user = u;
+      NAME = n;
+      admin.name = n;
+
+      // Pesan lama milik admin ikut memakai nama baru.
+      store.forEach((list) => {
+        list.forEach((m) => {
+          if (m.cid === CID) m.name = n;
+        });
+      });
+
+      if (current()) renderChat();
 
       try {
         sessionStorage.setItem(KEY_ADMIN, JSON.stringify(admin));
@@ -1301,9 +1314,11 @@
       closeModal();
       toast("Account updated");
     } catch (err) {
-      setPfError(err && err.message
-        ? err.message
-        : "Could not update your account. Please try again.");
+      setPfError(
+        err && err.message
+          ? err.message
+          : "Could not update your account. Please try again."
+      );
     } finally {
       btn.disabled = false;
     }

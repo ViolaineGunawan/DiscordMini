@@ -36,6 +36,27 @@
     d.classList.add("none");
   }
 
+  // TAMBAHKAN DI SINI
+  // Created date
+  const created = room.createdAt
+    ? new Date(room.createdAt).toLocaleString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      })
+    : "Unknown";
+
+  $("#aCreated").textContent = created;
+
+  // Daftar peserta dari snapshot yang disimpan room.js
+
+
+
+  
+
   // Daftar peserta dari snapshot yang disimpan room.js
   // Nantinya bisa diganti dengan data server.
   let names = [];

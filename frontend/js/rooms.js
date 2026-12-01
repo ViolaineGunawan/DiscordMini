@@ -222,18 +222,21 @@ async function loadRoomsFromApi() {
         nama_room: "Diskusi Informatika",
         deskripsi: "Tempat diskusi mahasiswa Informatika",
         status_aktif: true,
+        dibuat_pada: "2026-10-12T09:30:00+07:00"
       },
       {
         room_id: 2,
         nama_room: "Ngobrol Santai",
         deskripsi: "Bebas ngobrol apa saja",
         status_aktif: true,
+        dibuat_pada: "2026-10-12T09:30:00+07:00"
       },
       {
         room_id: 3,
         nama_room: "Tugas Kuliah",
         deskripsi: "Tanya jawab tugas",
         status_aktif: true,
+        dibuat_pada: "2026-10-12T09:30:00+07:00"
       },
     ];
   } else {

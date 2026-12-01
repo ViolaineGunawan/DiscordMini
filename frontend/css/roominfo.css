@@ -16,3 +16,5 @@
   .thumb.xxl { width: 96px; height: 96px; border-radius: 32px; }
   .about h2 { font-size: 21px; }
 }
+.a-created { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.a-created b { color: var(--ink); font-weight: 700; }

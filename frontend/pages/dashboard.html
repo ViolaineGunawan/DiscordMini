@@ -198,10 +198,19 @@
         <div class="room-meta" id="rmMeta" hidden>
           <p>Created: <b id="rmCreated">—</b></p>
           <p>Last edited: <b id="rmEdited">—</b></p></div>
-        <div class="switch-row">
+        <!-- <div class="switch-row">
           <div><b>Room status</b><small id="rmStateText">Active — visible to everyone</small></div>
-          <button type="button" class="switch" id="rmActive" role="switch" aria-checked="true" aria-label="Room active"><span class="knob"></span></button></div>
-        <p class="error" id="rmErr" role="alert"></p>
+          <button type="button" class="switch" id="rmActive" role="switch" aria-checked="true" aria-label="Room active"><span class="knob"></span></button></div> -->
+        
+        <div class="switch-row">
+  <div class="sw-text">
+    <b>Room status</b>
+    <span class="status-pill on" id="rmStatePill">Active</span>
+    <small id="rmStateText">Visible to everyone</small>
+  </div>
+  <button type="button" class="switch" id="rmActive" role="switch" aria-checked="true" aria-label="Room active"><span class="knob"></span></button>
+</div>
+          <p class="error" id="rmErr" role="alert"></p>
         <div class="dlg-actions">
           <button type="button" class="btn-ghost" data-close>Cancel</button>
           <button type="submit" class="btn-primary" id="rmSave">Create room</button>
@@ -220,7 +229,7 @@
         <button type="button" class="btn-danger" id="dlYes">Delete permanently</button>
       </div></div></div>
 
-  <div id="profileModal" class="modal" aria-hidden="true" inert>
+  <!-- <div id="profileModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>
     <div class="dialog form" role="dialog" aria-modal="true" aria-labelledby="pfTitle">
       <h2 id="pfTitle">Account settings</h2>
@@ -237,7 +246,35 @@
           <button type="button" class="btn-ghost" data-close>Cancel</button>
           <button type="submit" class="btn-primary" id="pfSave">Save changes</button>
         </div>
-      </form></div></div>
+      </form></div></div> -->
+
+<div id="profileModal" class="modal" aria-hidden="true" inert>
+  <div class="modal-bg" data-close></div>
+  <div class="dialog form" role="dialog" aria-modal="true" aria-labelledby="pfTitle">
+    <h2 id="pfTitle">Account settings</h2>
+    <p class="dlg-lead">Username is fixed. You can change your name or password.</p>
+    <form id="profileForm" novalidate>
+      <label class="flabel" for="pfUser">Username</label>
+      <div class="field readonly"><input id="pfUser" type="text" readonly tabindex="-1" aria-describedby="pfUserHint"></div>
+      <p class="hint" id="pfUserHint">Used to sign in. This can't be changed.</p>
+
+      <label class="flabel" for="pfName">Name</label>
+      <div class="field"><input id="pfName" type="text" maxlength="20" autocomplete="nickname" autocapitalize="off" spellcheck="false"></div>
+
+      <label class="flabel" for="pfNew">New password</label>
+      <div class="field"><input id="pfNew" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></div>
+
+      <label class="flabel" for="pfCur">Current password</label>
+      <div class="field"><input id="pfCur" type="password" autocomplete="current-password" placeholder="Required to save changes"></div>
+
+      <p class="error" id="pfErr" role="alert"></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn-primary" id="pfSave">Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>
 
   <div id="callModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>

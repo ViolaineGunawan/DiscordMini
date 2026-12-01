@@ -15,17 +15,18 @@
 
    - The first participant who starts the call becomes the host.
    - Only the host can create a new call.
-   - If the host disconnects or expires, the call ends for everyone.
+   - Only the host can end the call for everyone.
    - Non-host participants can only leave individually.
    - Participants send heartbeat updates every few seconds.
-   - Participants without heartbeat for 30 seconds are removed.
+   - Participants without heartbeat for 45 seconds are removed.
 
    This is a browser-local simulation.
    Real cross-device calls require server signaling + WebRTC.
    ========================================================== */
 
 const CallStore = (() => {
-  const TTL = 30000;
+  // 45 seconds: background tabs may send heartbeats late.
+  const TTL = 45000;
   const key = (id) => "discordmini:call:" + id;
 
   function load(id) {
@@ -38,9 +39,14 @@ const CallStore = (() => {
 
   function save(id, s) {
     try {
-      if (s) localStorage.setItem(key(id), JSON.stringify(s));
-      else localStorage.removeItem(key(id));
-    } catch (_) { /* Storage may be blocked */ }
+      if (s) {
+        localStorage.setItem(key(id), JSON.stringify(s));
+      } else {
+        localStorage.removeItem(key(id));
+      }
+    } catch (_) {
+      /* Storage may be blocked. */
+    }
   }
 
   // Remove expired participants and check host status.
@@ -50,7 +56,9 @@ const CallStore = (() => {
     const now = Date.now();
 
     for (const [cid, m] of Object.entries(s.members)) {
-      if (!m || now - (m.seen || 0) > TTL) delete s.members[cid];
+      if (!m || now - (m.seen || 0) > TTL) {
+        delete s.members[cid];
+      }
     }
 
     // If the host disappears, the entire call ends.
@@ -92,7 +100,7 @@ const CallStore = (() => {
     },
 
     // Remove a participant from the call.
-    // If the participant is the host, prune ends the entire call.
+    // If the participant is the host, the call ends for everyone.
     leave(id, cid) {
       const s = load(id);
       if (!s || !s.members) return;
@@ -101,9 +109,14 @@ const CallStore = (() => {
       save(id, prune(s));
     },
 
-    // End the entire call (host action).
-    end(id) {
-      save(id, null);
+    // Only the host can end the call for everyone.
+    end(id, cid) {
+      const s = load(id);
+      if (!s) return;
+
+      if (s.host === cid) {
+        save(id, null);
+      }
     }
   };
 })();
@@ -114,7 +127,10 @@ function formatDuration(ms) {
   const h = Math.floor(t / 3600);
   const m = Math.floor((t % 3600) / 60);
   const s = t % 60;
+
   const p = (n) => String(n).padStart(2, "0");
 
-  return h ? h + ":" + p(m) + ":" + p(s) : p(m) + ":" + p(s);
+  return h
+    ? h + ":" + p(m) + ":" + p(s)
+    : p(m) + ":" + p(s);
 }
