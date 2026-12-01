@@ -1,0 +1,11 @@
+// config.js
+/* Alamat backend. Kalau dibuka dari laptop lain, ganti 127.0.0.1
+   dengan IP LAN laptop yang menjalankan FastAPI. */
+// const API_BASE_URL = "http://127.0.0.1:8000";
+// const WS_BASE_URL  = "ws://127.0.0.1:8000";
+
+// config.js
+const API_BASE_URL = "http://127.0.0.1:8000";
+const WS_BASE_URL  = "ws://127.0.0.1:8000";
+
+const USE_MOCK = true; // true = pakai data palsu, false = pakai backend asli

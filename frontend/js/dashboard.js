@@ -1,0 +1,1346 @@
+
+// dashboard.js
+/* ==========================================================
+   Discord Mini — Dashboard Admin
+   - Room data: localStorage
+   - Admin chat: BroadcastChannel
+   - Message actions: Select / Edit / Delete
+   - Room management: description, photo, status, metadata
+   - Admin account settings
+   ========================================================== */
+
+(() => {
+  "use strict";
+
+  const $ = (s) => document.querySelector(s);
+  const KEY_ADMIN = "discordmini:admin";
+  const KEY_PICK = "discordmini:adminRoom";
+  const MAX_BYTES = 25 * 1024 * 1024;
+  const MAX_PHOTO = 8 * 1024 * 1024;
+
+  const CID = window.crypto && crypto.randomUUID
+    ? crypto.randomUUID()
+    : String(Date.now()) + Math.random();
+
+  const uid = () => window.crypto && crypto.randomUUID
+    ? crypto.randomUUID()
+    : String(Date.now()) + Math.random();
+
+  /* ---------- Admin guard ---------- */
+  let admin = null;
+
+  try {
+    admin = JSON.parse(sessionStorage.getItem(KEY_ADMIN) || "null");
+  } catch (_) {}
+
+  if (!admin || typeof admin.user !== "string" || !admin.user) {
+    location.replace("login.html");
+    return;
+  }
+
+  const USERNAME = admin.user;
+  let NAME = (typeof admin.name === "string" && admin.name)
+    ? admin.name
+    : admin.user;
+
+  /* ---------- Helpers ---------- */
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function hash(s) {
+    let h = 0;
+    for (const c of s) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    return h;
+  }
+
+  function avatar(nm) {
+    const a = el("span", "avatar", initialsOf(nm));
+    const [a1, a2] = avatarPair(nm);
+
+    a.style.setProperty("--a1", a1);
+    a.style.setProperty("--a2", a2);
+    a.setAttribute("aria-hidden", "true");
+    return a;
+  }
+
+  const fmtTime = (ts) => new Date(ts).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+
+  const fmtDate = (ts) => ts
+    ? new Date(ts).toLocaleString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      })
+    : "—";
+
+  function fmtSize(b) {
+    if (b < 1024) return b + " B";
+    if (b < 1024 * 1024) return Math.round(b / 1024) + " KB";
+    return (b / 1024 / 1024).toFixed(1) + " MB";
+  }
+
+  function kindOf(f) {
+    const t = (f.type || "").toLowerCase();
+    const n = (f.name || "").toLowerCase();
+
+    if (/^image\/(png|jpe?g|gif|webp|avif|bmp)$/.test(t)) return "image";
+    if (t.startsWith("audio/")) return "audio";
+
+    if (!t) {
+      if (/\.(png|jpe?g|gif|webp|avif|bmp)$/.test(n)) return "image";
+      if (/\.(mp3|m4a|wav|ogg|oga|opus|aac|flac|weba)$/.test(n)) return "audio";
+    }
+
+    return "file";
+  }
+
+  /* ---------- Toast ---------- */
+  const toastEl = $("#toast");
+  let toastTimer;
+
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+  }
+
+  /* ---------- Room data ---------- */
+  const ADMIN_POOL = [
+    "aurora.adm", "kenzo_adm", "sari.mod", "bayu_adm",
+    "tia.adm", "fajar_mod", "nadia-adm", "rio.mod"
+  ];
+
+  const MEMBER_POOL = [
+    ...SAMPLE_USERS,
+    "ayu_lestari", "gilang.p", "nova_k", "reza-m", "salsa.b",
+    "taufik_r", "vina.s", "yoga_d", "zahra.n", "hendra_w",
+    "intan.p", "joko_s", "kirana.a", "lukman_h"
+  ];
+
+  const GRADS = [
+    ["#cfe6ff", "#e3d4ff"],
+    ["#ffd3e6", "#ffe6c9"],
+    ["#c9f3e4", "#cfe6ff"],
+    ["#e3d4ff", "#ffd3e6"],
+    ["#ffe6c9", "#c9f3e4"],
+    ["#d8c8ff", "#cfe6ff"]
+  ];
+
+  function ensureMeta(r) {
+    if (!Array.isArray(r.admins) || r.admins.length < 2) {
+      const i = hash(r.id);
+      r.admins = [ADMIN_POOL[i % 8], ADMIN_POOL[(i + 3) % 8]];
+    }
+
+    if (!Array.isArray(r.members)) {
+      const i = hash(r.id + "m");
+      const cnt = 6 + (i % 8);
+      r.members = [];
+
+      for (let k = 0; k < cnt; k++) {
+        r.members.push(MEMBER_POOL[(i + k * 3) % MEMBER_POOL.length]);
+      }
+    }
+
+    if (typeof r.desc !== "string") r.desc = "";
+    if (typeof r.active !== "boolean") r.active = true;
+    if (!Number.isFinite(r.createdAt)) r.createdAt = 0;
+    if (!Number.isFinite(r.updatedAt)) r.updatedAt = 0;
+    if (typeof r.updatedBy !== "string") r.updatedBy = "";
+  }
+
+  ROOMS.forEach(ensureMeta);
+
+  function persist() {
+    ROOMS.forEach(ensureMeta);
+
+    try {
+      localStorage.setItem(ROOMS_KEY, JSON.stringify(ROOMS));
+    } catch (_) {
+      toast("Changes could not be saved (browser storage is full or blocked).");
+    }
+  }
+
+  const roomById = (id) => ROOMS.find((r) => r.id === id) || null;
+  const sortedRooms = () => [...ROOMS].sort((a, b) => (b.active !== false) - (a.active !== false));
+
+  /* ---------- State ---------- */
+  let currentId = null;
+  const current = () => roomById(currentId);
+  const store = new Map();
+  const channels = new Map();
+
+  /* ---------- Header ---------- */
+  function updateOnline() {
+    const total = ROOMS.filter((r) => r.active !== false).reduce((s, r) => s + r.n, 0);
+    $("#totalOnline").textContent = formatNumber(total);
+  }
+
+  $("#logout").addEventListener("click", () => {
+    try {
+      sessionStorage.removeItem(KEY_ADMIN);
+      sessionStorage.removeItem(KEY_PICK);
+    } catch (_) {}
+
+    location.href = "login.html";
+  });
+
+  /* ==========================================================
+     Panel 1 — Room rail
+     ========================================================== */
+  const railList = $("#railList");
+
+  function renderRail() {
+    railList.replaceChildren(...sortedRooms().map((r) => {
+      const on = r.active !== false;
+      const li = el("li");
+      const b = el("button", "rail-btn");
+
+      b.type = "button";
+      b.dataset.id = r.id;
+      b.title = r.name + (on ? "" : " (inactive)");
+      b.setAttribute("aria-label", r.name + (on ? ", active" : ", inactive"));
+      b.setAttribute("aria-current", String(r.id === currentId));
+
+      const t = el("div", "thumb");
+      t.setAttribute("aria-hidden", "true");
+      fillThumb(t, r);
+
+      const dot = el("span", "rail-dot " + (on ? "on" : "off"));
+      dot.setAttribute("aria-hidden", "true");
+
+      b.append(t, dot);
+      li.append(b);
+      return li;
+    }));
+  }
+
+  railList.addEventListener("click", (e) => {
+    const b = e.target.closest(".rail-btn");
+    if (b) select(b.dataset.id);
+  });
+
+  /* ==========================================================
+     Panel 2 — Room information
+     ========================================================== */
+  function personRow(nm, isAdmin) {
+    const li = el("li", "prow");
+    li.append(avatar(nm), el("b", null, nm));
+
+    if (isAdmin) li.append(el("span", "badge", "Admin"));
+    return li;
+  }
+
+  function renderInfo() {
+    const r = current();
+    if (!r) return;
+
+    fillThumb($("#iThumb"), r);
+    $("#iName").textContent = r.name;
+
+    const on = r.active !== false;
+    const st = $("#iStatus");
+
+    st.className = "status-pill " + (on ? "on" : "off");
+    st.textContent = on ? "Active" : "Inactive";
+
+    $("#iDesc").textContent = r.desc || "No description yet.";
+    $("#iCount").textContent = r.members.length + " members";
+    $("#adminList").replaceChildren(...r.admins.map((n) => personRow(n, true)));
+    $("#memCount").textContent = r.members.length;
+
+    $("#memList").replaceChildren(...(
+      r.members.length
+        ? r.members.map((n) => personRow(n, false))
+        : [el("li", "none-row", "There are no members in this room yet.")]
+    ));
+
+    fillThumb($("#cThumb"), r);
+    $("#cName").textContent = r.name;
+    $("#cMembers").textContent = r.members.length;
+  }
+
+  /* ==========================================================
+     Panel 3 — Chat
+     ========================================================== */
+  const chat = $("#chat");
+  const stream = $("#stream");
+  const msg = $("#msg");
+  const sendBtn = $("#send");
+  const fileInput = $("#file");
+  const pendingBox = $("#pending");
+
+  let pinned = true;
+
+  chat.addEventListener("scroll", () => {
+    pinned = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 90;
+  }, { passive: true });
+
+  function toBottom() {
+    chat.scrollTop = chat.scrollHeight;
+    pinned = true;
+  }
+
+  const ICON_FILE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+
+  const ICON_DL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+
+  function mediaNode(m, kind) {
+    if (kind === "image") {
+      const a = el("a", "media-link");
+      a.href = m.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.setAttribute("aria-label", "Open image " + m.fname);
+
+      const img = new Image();
+      img.alt = m.fname;
+      img.decoding = "async";
+      img.src = m.url;
+      img.addEventListener("load", () => {
+        if (pinned) toBottom();
+      });
+
+      a.append(img);
+      return a;
+    }
+
+    if (kind === "audio") {
+      const w = el("div", "audio");
+      const au = document.createElement("audio");
+
+      au.controls = true;
+      au.preload = "metadata";
+      au.src = m.url;
+      w.append(au, el("p", "fname", m.fname));
+      return w;
+    }
+
+    const a = el("a", "filecard");
+    a.href = m.url;
+    a.download = m.fname;
+    a.setAttribute("aria-label", "Download " + m.fname);
+
+    const ico = el("span", "f-ico");
+    ico.innerHTML = ICON_FILE;
+
+    const txt = el("span", "f-text");
+    txt.append(el("b", null, m.fname), el("small", null, fmtSize(m.size)));
+
+    const dl = el("span", "f-dl");
+    dl.innerHTML = ICON_DL;
+
+    a.append(ico, txt, dl);
+    return a;
+  }
+
+  /* ---------- Message rendering ---------- */
+  function addMessage(m) {
+    const mine = m.cid === CID;
+    const kind = m.file ? kindOf({ type: m.mime, name: m.fname }) : "text";
+    const row = el("div", "msg" + (mine ? " me" : ""));
+
+    row.dataset.id = m.id;
+    row.dataset.name = m.name;
+
+    const col = el("div", "col");
+    const bubble = el("div", "bubble" + (kind !== "text" ? " media" : ""));
+
+    if (kind !== "text") bubble.append(mediaNode(m, kind));
+    if (m.text) bubble.append(el("div", kind === "text" ? "txt" : "caption", m.text));
+
+    const brow = el("div", "brow");
+    brow.append(bubble);
+    col.append(el("p", "who", m.name), brow, el("p", "time", fmtTime(m.ts)));
+    row.append(avatar(m.name), col);
+    stream.append(row);
+
+    if (mine) MsgActions.decorate(row, { editable: !!m.text });
+    if (m.edited) MsgActions.markEdited(row);
+    if (mine || pinned) toBottom();
+  }
+
+  /* ---------- Seed messages ---------- */
+  const SEED_TEXT = [
+    "Welcome everyone to this room!",
+    "Hi! Is there anything I can help with today?",
+    "Just joined! Nice to meet you all 👋",
+    "If you have any questions, feel free to ask here.",
+    "Got it, thank you for the information!"
+  ];
+
+  function seedFor(r) {
+    const m = r.members;
+    const out = [];
+
+    const mk = (n, min, t) => {
+      out.push({
+        id: uid(),
+        cid: "seed-" + n,
+        name: n,
+        ts: Date.now() - min * 60000,
+        text: t,
+        file: false
+      });
+    };
+
+    if (m[0]) mk(m[0], 14, SEED_TEXT[0]);
+    if (m[1]) mk(m[1], 11, SEED_TEXT[2]);
+
+    out.push({
+      id: uid(),
+      cid: CID,
+      name: NAME,
+      ts: Date.now() - 8 * 60000,
+      text: "Welcome to " + r.name + "! If you run into any issues, let the admin know here.",
+      file: false
+    });
+
+    if (m[2]) mk(m[2], 5, SEED_TEXT[4]);
+    return out;
+  }
+
+  function messagesOf(r) {
+    if (!store.has(r.id)) store.set(r.id, seedFor(r));
+    return store.get(r.id);
+  }
+
+  function renderChat() {
+    const r = current();
+    if (!r) return;
+
+    stream.replaceChildren();
+
+    const d = el("div", "divider");
+    d.append(el("span", null, "Today"));
+    stream.append(d);
+
+    pinned = true;
+    for (const m of messagesOf(r)) addMessage(m);
+    toBottom();
+  }
+
+  /* ==========================================================
+     Message edit / delete synchronization
+     ========================================================== */
+  function storeEdit(roomId, id, text, name) {
+    const m = (store.get(roomId) || []).find((x) => x.id === id && (!name || x.name === name));
+
+    if (m) {
+      m.text = text;
+      m.edited = true;
+    }
+  }
+
+  function storeDelete(roomId, ids, name) {
+    const list = store.get(roomId);
+    if (!list) return;
+
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i];
+      if (ids.includes(m.id) && (!name || m.name === name)) list.splice(i, 1);
+    }
+  }
+
+  /* ==========================================================
+     BroadcastChannel
+     ========================================================== */
+  function openChannel(r) {
+    if (channels.has(r.id) || !("BroadcastChannel" in window)) return;
+
+    const bc = new BroadcastChannel("discordmini:" + r.id);
+    channels.set(r.id, bc);
+
+    bc.onmessage = (e) => {
+      const d = e.data;
+      if (!d || typeof d !== "object" || d.cid === CID) return;
+      if (typeof d.name !== "string" || validateUsername(d.name)) return;
+
+      /* Edit message */
+      if (d.t === "edit" && typeof d.id === "string" && typeof d.text === "string") {
+        const text = d.text.slice(0, 2000);
+        storeEdit(r.id, d.id, text, d.name);
+        if (currentId === r.id) MsgActions.applyEdit(d.id, text, d.name);
+        return;
+      }
+
+      /* Delete messages */
+      if (d.t === "del" && Array.isArray(d.ids)) {
+        const ids = d.ids.filter((x) => typeof x === "string");
+        storeDelete(r.id, ids, d.name);
+        if (currentId === r.id) MsgActions.applyDelete(ids, d.name);
+        return;
+      }
+
+      if (d.t !== "msg") return;
+
+      const hasFile = d.file instanceof Blob;
+      const m = {
+        id: typeof d.id === "string" ? d.id : uid(),
+        cid: d.cid,
+        name: d.name,
+        ts: Number(d.ts) || Date.now(),
+        text: typeof d.text === "string" ? d.text.slice(0, 2000) : "",
+        file: hasFile,
+        fname: String(d.fname || "file").slice(0, 120),
+        size: hasFile ? d.file.size : 0,
+        mime: String(d.mime || ""),
+        url: hasFile ? URL.createObjectURL(d.file) : ""
+      };
+
+      messagesOf(r).push(m);
+      if (currentId === r.id) addMessage(m);
+    };
+  }
+
+  function post(roomId, d) {
+    const bc = channels.get(roomId);
+
+    try {
+      if (bc) bc.postMessage(d);
+    } catch (_) {
+      toast("Message could not be delivered.");
+    }
+  }
+
+  /* ---------- Initialize message actions ---------- */
+  MsgActions.init({
+    stream,
+    chat,
+    toast,
+
+    // TODO backend:
+    // PATCH /rooms/{room_id}/messages/{id}
+    // DELETE /rooms/{room_id}/messages/{id}
+
+    onEdit: (id, text) => {
+      const r = current();
+      if (!r) return;
+
+      storeEdit(r.id, id, text, NAME);
+      post(r.id, { t: "edit", cid: CID, name: NAME, id, text });
+    },
+
+    onDelete: (ids) => {
+      const r = current();
+      if (!r) return;
+
+      storeDelete(r.id, ids, NAME);
+      post(r.id, { t: "del", cid: CID, name: NAME, ids });
+    }
+  });
+
+  /* ==========================================================
+     Input & attachments
+     ========================================================== */
+  let pending = null;
+  let previewUrl = "";
+
+  function refresh() {
+    sendBtn.disabled = !(msg.value.trim() || pending) || !current();
+  }
+
+  function fit() {
+    msg.style.height = "auto";
+    msg.style.height = Math.min(msg.scrollHeight, 120) + "px";
+  }
+
+  function clearPending() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+
+    previewUrl = "";
+    pending = null;
+    pendingBox.hidden = true;
+    $("#pThumb").replaceChildren();
+    refresh();
+  }
+
+  function setPending(f) {
+    clearPending();
+    pending = f;
+
+    $("#pName").textContent = f.name;
+    $("#pSize").textContent = fmtSize(f.size);
+
+    const t = $("#pThumb");
+
+    if (kindOf(f) === "image") {
+      previewUrl = URL.createObjectURL(f);
+      const img = new Image();
+      img.alt = "";
+      img.src = previewUrl;
+      t.replaceChildren(img);
+    } else {
+      t.innerHTML = ICON_FILE;
+    }
+
+    pendingBox.hidden = false;
+    refresh();
+    msg.focus();
+  }
+
+  $("#attach").addEventListener("click", () => fileInput.click());
+
+  $("#pRemove").addEventListener("click", () => {
+    clearPending();
+    msg.focus();
+  });
+
+  fileInput.addEventListener("change", () => {
+    const f = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+
+    if (!f) return;
+
+    if (f.size > MAX_BYTES) {
+      toast("Maximum file size is 25 MB.");
+      return;
+    }
+
+    setPending(f);
+  });
+
+  function submitMsg() {
+    const r = current();
+    const text = msg.value.trim();
+    if (!r || (!text && !pending)) return;
+
+    const m = {
+      t: "msg",
+      id: uid(),
+      cid: CID,
+      name: NAME,
+      ts: Date.now(),
+      text
+    };
+
+    if (pending) {
+      m.file = pending;
+      m.fname = pending.name;
+      m.size = pending.size;
+      m.mime = pending.type;
+    }
+
+    post(r.id, m);
+
+    const local = {
+      id: m.id,
+      cid: CID,
+      name: NAME,
+      ts: m.ts,
+      text,
+      file: !!pending,
+      fname: m.fname,
+      size: m.size,
+      mime: m.mime,
+      url: pending ? URL.createObjectURL(pending) : ""
+    };
+
+    messagesOf(r).push(local);
+    addMessage(local);
+
+    msg.value = "";
+    fit();
+    clearPending();
+    toBottom();
+  }
+
+  $("#composer").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitMsg();
+  });
+
+  msg.addEventListener("input", () => {
+    fit();
+    refresh();
+  });
+
+  msg.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
+      e.preventDefault();
+      submitMsg();
+    }
+  });
+
+  /* ==========================================================
+     Select room
+     ========================================================== */
+  const dash = $("#dash");
+
+  function select(id) {
+    const r = roomById(id);
+    if (!r) return;
+
+    currentId = id;
+
+    try {
+      sessionStorage.setItem(KEY_PICK, id);
+    } catch (_) {}
+
+    openChannel(r);
+    clearPending();
+    dash.classList.remove("show-info", "no-pick");
+
+    renderRail();
+    renderInfo();
+    renderChat();
+    refreshCall();
+    refresh();
+
+    const active = railList.querySelector('[aria-current="true"]');
+
+    if (active && active.scrollIntoView) {
+      active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+
+  /* ---------- Render all ---------- */
+  function renderAll() {
+    updateOnline();
+
+    const none = ROOMS.length === 0;
+    dash.classList.toggle("is-empty", none);
+    $("#emptyPanel").hidden = !none;
+
+    if (none || !roomById(currentId)) {
+      currentId = null;
+      dash.classList.toggle("no-pick", !none);
+      renderRail();
+      return;
+    }
+
+    dash.classList.remove("no-pick");
+    select(currentId);
+  }
+
+  $("#infoBtn").addEventListener("click", () => {
+    dash.classList.add("show-info");
+    $("#infoBack").focus();
+  });
+
+  $("#infoBack").addEventListener("click", () => {
+    dash.classList.remove("show-info");
+    $("#infoBtn").focus();
+  });
+
+  /* ==========================================================
+     Modal system
+     ========================================================== */
+  let modalEl = null;
+  let modalFrom = null;
+
+  function openModal(m, focusEl) {
+    modalEl = m;
+    modalFrom = document.activeElement;
+
+    m.inert = false;
+    m.setAttribute("aria-hidden", "false");
+    m.classList.add("open");
+    document.documentElement.classList.add("modal-open");
+    $(".app").inert = true;
+
+    requestAnimationFrame(() => {
+      if (focusEl) focusEl.focus();
+    });
+  }
+
+  function closeModal() {
+    if (!modalEl) return;
+
+    modalEl.classList.remove("open");
+    modalEl.setAttribute("aria-hidden", "true");
+    modalEl.inert = true;
+
+    document.documentElement.classList.remove("modal-open");
+    $(".app").inert = false;
+
+    const f = modalFrom;
+    modalEl = null;
+    modalFrom = null;
+
+    if (f && document.contains(f)) f.focus();
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!modalEl || !modalEl.contains(e.target)) return;
+    if (e.target.closest("[data-close]")) closeModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!modalEl) return;
+
+    if (e.key === "Escape") {
+      closeModal();
+      return;
+    }
+
+    if (e.key !== "Tab") return;
+
+    const items = [...modalEl.querySelectorAll("button, input, textarea")].filter(
+      (n) => !n.disabled && !n.hidden && n.type !== "file" && n.offsetParent !== null
+    );
+
+    if (!items.length) return;
+
+    const first = items[0];
+    const last = items[items.length - 1];
+
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+
+  /* ==========================================================
+     Create / Edit room
+     ========================================================== */
+  const roomModal = $("#roomModal");
+  const rmName = $("#rmName");
+  const rmDesc = $("#rmDesc");
+  const rmActive = $("#rmActive");
+  const rmDelPhoto = $("#rmDelPhoto");
+  const rmErr = $("#rmErr");
+  const rmField = rmName.parentElement;
+  const rmPreview = $("#rmPreview");
+  const rmFile = $("#rmFile");
+
+  let editing = null;
+
+  // undefined = unchanged
+  // ""        = remove photo
+  // string    = new photo data URL
+  let photoChange;
+  let activeDraft = true;
+
+  const shownPhoto = () => photoChange !== undefined
+    ? photoChange
+    : editing ? editing.photo : "";
+
+  function setPreview() {
+    fillThumb(rmPreview, {
+      name: "",
+      g: editing ? editing.g : GRADS[0],
+      photo: shownPhoto()
+    });
+
+    rmDelPhoto.disabled = !shownPhoto();
+  }
+
+  function setActive(on) {
+    activeDraft = on;
+    rmActive.setAttribute("aria-checked", String(on));
+    const pill = $("#rmStatePill");
+    pill.className = "status-pill " + (on ? "on" : "off");
+    pill.textContent = on ? "Active" : "Inactive";
+    $("#rmStateText").textContent = on ? "Visible to everyone" : "Hidden from the public room list";
+  }
+
+  function setRmError(t) {
+    rmErr.textContent = t || "";
+    rmField.classList.toggle("invalid", !!t);
+    rmName.setAttribute("aria-invalid", t ? "true" : "false");
+  }
+
+  function openRoomModal(room) {
+    editing = room || null;
+    photoChange = undefined;
+
+    $("#rmTitle").textContent = room ? "Edit room" : "Create a new room";
+
+    $("#rmLead").hidden = !!room;
+    $("#rmSave").textContent = room ? "Save" : "Create";
+    rmName.value = room ? room.name : "";
+    rmDesc.value = room ? room.desc || "" : "";
+    $("#rmMeta").hidden = !room;
+
+    if (room) {
+      $("#rmCreated").textContent = fmtDate(room.createdAt);
+      $("#rmEdited").textContent = room.updatedAt
+        ? fmtDate(room.updatedAt) + (room.updatedBy ? " by @" + room.updatedBy : "")
+        : "—";
+    }
+
+    setActive(room ? room.active !== false : true);
+    setRmError("");
+    setPreview();
+    openModal(roomModal, rmName);
+  }
+
+  /* ---------- Photo thumbnail ---------- */
+  function toThumb(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+
+      img.onload = () => {
+        const S = 240;
+        const c = document.createElement("canvas");
+        c.width = c.height = S;
+
+        const g = c.getContext("2d");
+        g.fillStyle = "#fff";
+        g.fillRect(0, 0, S, S);
+
+        const k = Math.max(S / img.width, S / img.height);
+        const w = img.width * k;
+        const h = img.height * k;
+
+        g.drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL("image/jpeg", 0.86));
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("bad image"));
+      };
+
+      img.src = url;
+    });
+  }
+
+  $("#rmPick").addEventListener("click", () => rmFile.click());
+
+  rmFile.addEventListener("change", async () => {
+    const f = rmFile.files && rmFile.files[0];
+    rmFile.value = "";
+
+    if (!f) return;
+
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)) {
+      setRmError("Photo format must be JPG, PNG, WEBP, or GIF.");
+      return;
+    }
+
+    if (f.size > MAX_PHOTO) {
+      setRmError("Maximum photo size is 8 MB.");
+      return;
+    }
+
+    try {
+      photoChange = await toThumb(f);
+      setRmError("");
+      setPreview();
+    } catch (_) {
+      setRmError("Unable to read the photo. Please try another file.");
+    }
+  });
+
+  rmDelPhoto.addEventListener("click", () => {
+    photoChange = "";
+    setPreview();
+  });
+
+  rmActive.addEventListener("click", () => setActive(!activeDraft));
+
+  rmName.addEventListener("input", () => {
+    if (rmErr.textContent) setRmError("");
+  });
+
+  /* ---------- Room slug ---------- */
+  function slug(s) {
+    const base = s
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 30);
+
+    return base || "room";
+  }
+
+  /* ---------- Save room ---------- */
+  $("#roomForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+
+    const name = rmName.value.trim().replace(/\s+/g, " ");
+    const desc = rmDesc.value.trim().slice(0, 200);
+
+    if (name.length < 2) {
+      setRmError("Room name must be at least 2 characters.");
+      rmName.focus();
+      return;
+    }
+
+    if (ROOMS.some((r) => r !== editing && r.name.toLowerCase() === name.toLowerCase())) {
+      setRmError("This room name is already taken.");
+      rmName.focus();
+      return;
+    }
+
+    /* ---------- Edit existing room ---------- */
+    if (editing) {
+      const changed =
+        editing.name !== name ||
+        (editing.desc || "") !== desc ||
+        photoChange !== undefined ||
+        (editing.active !== false) !== activeDraft;
+
+      if (!changed) {
+        closeModal();
+        return;
+      }
+
+      editing.name = name;
+      editing.desc = desc;
+      editing.active = activeDraft;
+      if (photoChange !== undefined) editing.photo = photoChange;
+
+      editing.updatedAt = Date.now();
+      editing.updatedBy = NAME;
+
+      persist();
+      closeModal();
+      renderRail();
+      renderInfo();
+      updateOnline();
+      toast("Room updated");
+      return;
+    }
+
+    /* ---------- Create new room ---------- */
+    let id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
+
+    while (roomById(id)) {
+      id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
+    }
+
+    ROOMS.push({
+      id,
+      name,
+      desc,
+      active: activeDraft,
+      n: 0,
+      g: GRADS[hash(id) % GRADS.length],
+      photo: photoChange || "",
+      createdAt: Date.now(),
+      updatedAt: 0,
+      updatedBy: "",
+      admins: [NAME, "moderator"],
+      members: []
+    });
+
+    persist();
+    closeModal();
+    currentId = id;
+    renderAll();
+    toast("Room “" + name + "” created");
+  });
+
+  $("#addRoom").addEventListener("click", () => openRoomModal(null));
+  $("#emptyAdd").addEventListener("click", () => openRoomModal(null));
+
+  $("#editBtn").addEventListener("click", () => {
+    const r = current();
+    if (r) openRoomModal(r);
+  });
+
+  /* ==========================================================
+     Delete room permanently
+     ========================================================== */
+  const delModal = $("#delModal");
+
+  $("#delBtn").addEventListener("click", () => {
+    const r = current();
+    if (!r) return;
+
+    $("#dlDesc").textContent =
+      "“" + r.name + "” and all of its messages will be permanently deleted. " +
+      "This can't be undone. To hide it from users instead, " +
+      "set the room to Inactive.";
+
+    openModal(delModal, $("#dlNo"));
+  });
+
+  $("#dlYes").addEventListener("click", () => {
+    const r = current();
+    if (!r) return;
+
+    const idx = ROOMS.indexOf(r);
+    ROOMS.splice(idx, 1);
+
+    const bc = channels.get(r.id);
+
+    if (bc) {
+      bc.close();
+      channels.delete(r.id);
+    }
+
+    const messages = store.get(r.id) || [];
+
+    messages.forEach((m) => {
+      if (m.url && m.file) URL.revokeObjectURL(m.url);
+    });
+
+    store.delete(r.id);
+
+    try {
+      sessionStorage.removeItem(KEY_PICK);
+    } catch (_) {}
+
+    persist();
+    closeModal();
+
+    currentId = null;
+    renderAll();
+    toast("Room “" + r.name + "” deleted");
+  });
+
+  /* ==========================================================
+     Voice call
+     ========================================================== */
+  const callBtn = $("#callBtn");
+  const callTime = $("#callTime");
+  const callDot = $("#callDot");
+  const callModal = $("#callModal");
+
+  let callState = null;
+
+  function refreshCall() {
+    const r = current();
+    callState = r ? CallStore.get(r.id) : null;
+
+    const live = !!callState;
+    callBtn.classList.toggle("live", live);
+    callTime.hidden = !live;
+    callDot.hidden = !live;
+
+    if (live) {
+      const t = formatDuration(Date.now() - callState.startedAt);
+      callTime.textContent = (matchMedia("(max-width: 520px)").matches ? "" : "In call ") + t;
+      callBtn.setAttribute("aria-label", "Join call, ongoing for " + t);
+      callBtn.title = "Join call";
+    } else {
+      callBtn.setAttribute("aria-label", "Start voice call");
+      callBtn.title = "Voice call";
+    }
+
+    if (modalEl === callModal) fillCallDialog();
+  }
+
+  function fillCallDialog() {
+    const r = current();
+    if (!r) return;
+
+    const live = !!callState;
+    $("#cTitle").textContent = live ? "Join call?" : "Start call?";
+
+    $("#cDesc").textContent = live
+      ? "A call in " + r.name +
+        (callState.hostName ? " has started by @" + callState.hostName : " has started") +
+        ". Join as @" + NAME + "?"
+      : "Start a voice call in " + r.name +
+        " and room members will be notified. " +
+        "Make sure your microphone is ready.";
+
+    $("#cLive").hidden = !live;
+
+    if (live) {
+      $("#cTime").textContent = formatDuration(Date.now() - callState.startedAt);
+      $("#cCount").textContent = " · " + Object.keys(callState.members).length + " people in the call";
+    }
+  }
+
+  callBtn.addEventListener("click", () => {
+    if (!current()) return;
+    refreshCall();
+    fillCallDialog();
+    openModal(callModal, $("#cYes"));
+  });
+
+  $("#cYes").addEventListener("click", () => {
+    const r = current();
+    if (!r) return;
+
+    $("#cYes").disabled = true;
+
+    try {
+      sessionStorage.setItem("discordmini:session", JSON.stringify({
+        room: r.id,
+        username: NAME
+      }));
+    } catch (_) {}
+
+    location.href =
+      "call.html?id=" + encodeURIComponent(r.id) +
+      "&u=" + encodeURIComponent(NAME) +
+      "&from=admin";
+  });
+
+  setInterval(refreshCall, 1000);
+
+  window.addEventListener("storage", (e) => {
+    const r = current();
+    if (r && e.key === CallStore.key(r.id)) refreshCall();
+  });
+
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) {
+      $("#cYes").disabled = false;
+      closeModal();
+      refreshCall();
+    }
+  });
+
+  /* ==========================================================
+     Admin account settings
+     ========================================================== */
+  const pfModal = $("#profileModal");
+  const pfUser = $("#pfUser");
+  const pfName = $("#pfName");
+  const pfNew = $("#pfNew");
+  const pfCur = $("#pfCur");
+  const pfErr = $("#pfErr");
+
+  const setPfError = (t) => {
+    pfErr.textContent = t || "";
+  };
+
+  /* ---------- Update account API ---------- */
+  async function updateProfile(body) {
+    if (typeof USE_MOCK !== "undefined" && USE_MOCK) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      if (body.current_password !== "admin123") {
+        throw new Error("Current password is incorrect.");
+      }
+
+      return;
+    }
+
+    // Username tidak dikirim karena tidak bisa diubah.
+    const res = await fetch(API_BASE_URL + "/auth/me", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + (admin.token || "")
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error("Current password is incorrect.");
+    }
+
+    if (!res.ok) {
+      throw new Error("Could not update your account. Please try again.");
+    }
+  }
+
+  /* ---------- Open profile modal ---------- */
+  $("#profileBtn").addEventListener("click", () => {
+    pfUser.value = USERNAME;
+    pfName.value = NAME;
+    pfNew.value = "";
+    pfCur.value = "";
+    setPfError("");
+    openModal(pfModal, pfName);
+  });
+
+  /* ---------- Save profile ---------- */
+  $("#profileForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    const n = pfName.value.trim();
+    const np = pfNew.value;
+    const cp = pfCur.value;
+    const nErr = validateUsername(n);
+
+    if (nErr) {
+      setPfError(nErr.replace("Username", "Name"));
+      pfName.focus();
+      return;
+    }
+
+    if (np && np.length < 8) {
+      setPfError("New password must be at least 8 characters.");
+      pfNew.focus();
+      return;
+    }
+
+    if (n === NAME && !np) {
+      closeModal();
+      return;
+    }
+
+    if (!cp) {
+      setPfError("Enter your current password to save changes.");
+      pfCur.focus();
+      return;
+    }
+
+    const btn = $("#pfSave");
+    btn.disabled = true;
+
+    try {
+      await updateProfile({
+        name: n,
+        current_password: cp,
+        new_password: np || null
+      });
+
+      NAME = n;
+      admin.name = n;
+
+      // Pesan lama milik admin ikut memakai nama baru.
+      store.forEach((list) => {
+        list.forEach((m) => {
+          if (m.cid === CID) m.name = n;
+        });
+      });
+
+      if (current()) renderChat();
+
+      try {
+        sessionStorage.setItem(KEY_ADMIN, JSON.stringify(admin));
+      } catch (_) {}
+
+      closeModal();
+      toast("Account updated");
+    } catch (err) {
+      setPfError(
+        err && err.message
+          ? err.message
+          : "Could not update your account. Please try again."
+      );
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* ==========================================================
+     Start
+     ========================================================== */
+  ROOMS.forEach(openChannel);
+
+  const wanted = new URLSearchParams(location.search).get("room");
+  let start = null;
+
+  try {
+    start = sessionStorage.getItem(KEY_PICK);
+  } catch (_) {}
+
+  // No automatic selection of the first room.
+  currentId = roomById(wanted) ? wanted : roomById(start) ? start : null;
+
+  if (wanted) history.replaceState(null, "", location.pathname);
+
+  renderAll();
+  refresh();
+})();
