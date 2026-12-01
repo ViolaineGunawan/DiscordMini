@@ -1072,6 +1072,31 @@
 
     return res.json();
   }
+    /* ---------- API: update room status ---------- */
+  async function apiSetStatus(roomId, aktif) {
+    const res = await fetch(API_BASE_URL + "/rooms/" + encodeURIComponent(roomId) + "/status", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + (admin.token || "")
+      },
+      body: JSON.stringify({ status_aktif: aktif })
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    if (!res.ok) {
+      let msg = "Status could not be saved.";
+      try {
+        const d = await res.json();
+        if (typeof d.detail === "string") msg = d.detail;
+        else if (Array.isArray(d.detail) && d.detail[0] && d.detail[0].msg) msg = d.detail[0].msg;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+  }
     /* ---------- API: update room ---------- */
   async function apiUpdateRoom(roomId, nama_room, deskripsi) {
     const res = await fetch(API_BASE_URL + "/rooms/" + encodeURIComponent(roomId), {
@@ -1184,9 +1209,16 @@
           }
         }
 
-        if (statusChanged) problems.push("Status is not saved yet");
+                if (statusChanged) {
+          try {
+            await apiSetStatus(roomId, activeDraft);
+          } catch (serr) {
+            problems.push(serr && serr.message ? serr.message : "Status could not be saved.");
+          }
+        }
 
-        await loadRoomsFromApi();
+        // await loadRoomsFromApi();
+        await loadRoomsFromApi(admin.token);
         ROOMS.forEach(ensureMeta);
         ROOMS.forEach(openChannel);
 
@@ -1219,8 +1251,15 @@
           photoFailed = perr && perr.message ? perr.message : "Photo could not be uploaded.";
         }
       }
-
-      await loadRoomsFromApi();
+      if (!activeDraft) {
+        try {
+          await apiSetStatus(created.room_id, false);
+        } catch (serr) {
+          photoFailed = (photoFailed ? photoFailed + " " : "") + (serr && serr.message ? serr.message : "Status could not be saved.");
+        }
+      }
+      // await loadRoomsFromApi();
+      await loadRoomsFromApi(admin.token);
       ROOMS.forEach(ensureMeta);
       ROOMS.forEach(openChannel);
 
@@ -1308,7 +1347,8 @@
         sessionStorage.removeItem(KEY_PICK);
       } catch (_) {}
 
-      await loadRoomsFromApi();
+      // await loadRoomsFromApi();
+      await loadRoomsFromApi(admin.token);
       ROOMS.forEach(ensureMeta);
 
       closeModal();
@@ -1569,7 +1609,8 @@
      ========================================================== */
   (async () => {
     try {
-      await loadRoomsFromApi();
+      // await loadRoomsFromApi();
+      await loadRoomsFromApi(admin.token);
     } catch (err) {
       console.error("Failed to load rooms:", err);
       toast("Could not load rooms from the server. Showing saved data.");

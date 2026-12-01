@@ -211,7 +211,7 @@ const ROOMS_KEY = "discordmini:rooms";
    ========================================================== */
 
 
-async function loadRoomsFromApi() {
+async function loadRoomsFromApi(adminToken = null) {
   let data;
 
   if (typeof USE_MOCK !== "undefined" && USE_MOCK) {
@@ -224,8 +224,14 @@ async function loadRoomsFromApi() {
     ];
   } else {
     // Pakai slash di akhir agar tidak terkena redirect 307 dari FastAPI
-    const res = await fetch(API_BASE_URL + "/rooms/");
+    // const res = await fetch(API_BASE_URL + "/rooms/");
+    const endpoint = adminToken ? "/admin/rooms/" : "/rooms/";
 
+const res = await fetch(API_BASE_URL + endpoint, {
+  headers: adminToken
+    ? { Authorization: "Bearer " + adminToken }
+    : {},
+});
     if (!res.ok) {
       throw new Error("server");
     }
