@@ -276,7 +276,16 @@ const res = await fetch(API_BASE_URL + endpoint, {
       updatedAt: timeOf(r.waktu_diubah),
       updatedBy: "",
       g: grads[Number(id) % grads.length] || grads[0],
-      n: Number.isFinite(r.jumlah_online) ? r.jumlah_online : 0,
+      n: Math.max(
+  0,
+  Number(
+    r.jumlah_online ??
+    r.online_count ??
+    r.member_count ??
+    r.total_online ??
+    0
+  ) || 0
+),
       photo: photoOf(r.foto_room_url),
     };
   });

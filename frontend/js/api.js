@@ -1,18 +1,12 @@
-
 // api.js
-/* ==========================================================
-   Discord Mini — API Communication
-   - Supports Mock Mode and Real Backend.
-   - Room joining and username validation.
-   - Message history, edit, and delete.
-   - Admin profile updates.
-   ========================================================== */
+// Discord Mini — API Communication
 
 const DiscordApi = (() => {
   "use strict";
 
   const KEY_TOKEN = "discord_mini_client_token";
   const KEY_USER = "discord_mini_username";
+
   const MOCK_TAKEN = ["admin", "sia", "andi"];
 
   const MESSAGES = {
@@ -22,7 +16,7 @@ const DiscordApi = (() => {
     INVALID_USERNAME: "That username is not valid.",
     INVALID_CLIENT_TOKEN: "Your session is no longer valid. Please join again.",
     NETWORK: "Could not connect to the server. Please try again later.",
-    UNKNOWN: "Something went wrong. Please try again.",
+    UNKNOWN: "Something went wrong. Please try again."
   };
 
   const newId = () =>
@@ -30,21 +24,23 @@ const DiscordApi = (() => {
       ? crypto.randomUUID()
       : String(Date.now()) + Math.random();
 
-  const isMock = () => typeof USE_MOCK !== "undefined" && USE_MOCK;
+  const isMock = () =>
+    typeof USE_MOCK !== "undefined" && USE_MOCK;
 
   const api = {
     socket: null,
+    _blobCache: new Map(),
 
-    /* ======================================================
-       TOKEN MANAGEMENT
-       ====================================================== */
+    /* TOKEN MANAGEMENT */
 
     savedTokenFor(username) {
       try {
         const u = sessionStorage.getItem(KEY_USER);
         const t = sessionStorage.getItem(KEY_TOKEN);
 
-        if (u && t && u.trim().toLowerCase() === username.trim().toLowerCase()) {
+        if (u && t &&
+          u.trim().toLowerCase() === username.trim().toLowerCase()
+        ) {
           return t;
         }
       } catch (_) {}
@@ -66,159 +62,219 @@ const DiscordApi = (() => {
       } catch (_) {}
     },
 
-    /* ======================================================
-       HTTP HELPER
-       ====================================================== */
+    /* HTTP HELPER */
 
-   async request(path, options = {}) {
-  const res = await fetch(API_BASE_URL + path, options);
-  let data = {};
-  try { data = await res.json(); } catch (_) {}
+    async request(path, options = {}) {
+      const res = await fetch(API_BASE_URL + path, options);
 
-  if (!res.ok) {
-    let msg = data.message || MESSAGES.UNKNOWN;
-    if (typeof data.detail === "string") msg = data.detail;
-    else if (Array.isArray(data.detail) && data.detail[0] && data.detail[0].msg) msg = data.detail[0].msg;
+      let data = {};
 
-    const error = new Error(msg);
-    error.status = res.status;
-    error.code = data.code || (data.detail && data.detail.code) || "UNKNOWN";
-    throw error;
-  }
-  return data;
-},
+      try {
+        data = await res.json();
+      } catch (_) {}
 
-/* GET /messages/files/{file_id}/download (butuh header, jadi tidak bisa lewat <a href>) */
-async downloadFile(fileId, token) {
-  if (isMock()) return new Blob(["mock file"], { type: "text/plain" });
+      if (!res.ok) {
+        let msg = data.message || MESSAGES.UNKNOWN;
 
-  const res = await fetch(
-    API_BASE_URL + "/messages/files/" + encodeURIComponent(fileId) + "/download",
-    { headers: { "X-Client-Token": token } }
-  );
-  if (!res.ok) {
-    const e = new Error(MESSAGES.UNKNOWN);
-    e.status = res.status;
-    e.code = res.status === 401 || res.status === 403 ? "INVALID_CLIENT_TOKEN" : "UNKNOWN";
-    throw e;
-  }
-  return await res.blob();
-},
-_blobCache: new Map(),
+        if (typeof data.detail === "string") {
+          msg = data.detail;
+        } else if (
+          Array.isArray(data.detail) &&
+          data.detail[0] &&
+          data.detail[0].msg
+        ) {
+          msg = data.detail[0].msg;
+        }
 
-async fileBlobUrl(fileId, token, mime = "") {
-  const k = String(fileId);
+        const error = new Error(msg);
+        error.status = res.status;
+        error.code =
+          data.code ||
+          (data.detail && data.detail.code) ||
+          "UNKNOWN";
 
-  if (api._blobCache.has(k)) {
-    return api._blobCache.get(k);
-  }
-
-  const downloadedBlob = await api.downloadFile(fileId, token);
-
-  // Gunakan MIME dari metadata pesan agar preview media dikenali browser.
-  const blob = mime
-    ? new Blob([downloadedBlob], { type: mime })
-    : downloadedBlob;
-
-  const url = URL.createObjectURL(blob);
-  api._blobCache.set(k, url);
-
-  return url;
-},
-
-fileList(h) {
-  const files = Array.isArray(h && h.files) ? h.files : [];
-
-  const pick = (o, ...keys) => {
-    for (const k of keys) {
-      if (o && o[k] != null && o[k] !== "") {
-        return o[k];
+        throw error;
       }
-    }
-    return undefined;
-  };
 
-  return files.map((f) => {
-    const fname = String(
-      pick(f, "nama_file", "filename", "file_name", "nama", "name") || "file"
-    );
+      return data;
+    },
 
-    const mime = String(
-      pick(
-        f,
-        "tipe_file",
-        "mime_type",
-        "content_type",
-        "mime",
-        "file_type",
-        "mimeType",
-        "type"
-      ) || ""
-    ).toLowerCase();
+    /* FILE DOWNLOAD */
 
-    const extension = fname.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] || "";
+    async downloadFile(fileId, token) {
+      if (isMock()) {
+        return new Blob(["mock file"], { type: "text/plain" });
+      }
 
-    const mimeByExtension = {
-      ".png": "image/png",
-      ".jpg": "image/jpeg",
-      ".jpeg": "image/jpeg",
-      ".gif": "image/gif",
-      ".webp": "image/webp",
-      ".avif": "image/avif",
-      ".bmp": "image/bmp",
-      ".mp3": "audio/mpeg",
-      ".wav": "audio/wav",
-      ".ogg": "audio/ogg",
-      ".m4a": "audio/mp4",
-      ".opus": "audio/opus"
-    };
+      const res = await fetch(
+        API_BASE_URL +
+          "/messages/files/" +
+          encodeURIComponent(fileId) +
+          "/download",
+        {
+          headers: {
+            "X-Client-Token": token
+          }
+        }
+      );
 
-    return {
-      fileId: pick(f, "file_id", "id"),
-      fname,
-      size: Number(
-        pick(f, "ukuran_file", "size", "file_size")
-      ) || 0,
-      mime: mime || mimeByExtension[extension] || ""
-    };
-  }).filter((f) => f.fileId != null);
-},
-    /* ======================================================
-       JOIN ROOM
-       ====================================================== */
+      if (!res.ok) {
+        const error = new Error(MESSAGES.UNKNOWN);
+
+        error.status = res.status;
+        error.code =
+          res.status === 401 || res.status === 403
+            ? "INVALID_CLIENT_TOKEN"
+            : "UNKNOWN";
+
+        throw error;
+      }
+
+      return await res.blob();
+    },
+
+    async fileBlobUrl(fileId, token, mime = "") {
+      const key = String(fileId);
+
+      if (api._blobCache.has(key)) {
+        return api._blobCache.get(key);
+      }
+
+      const downloadedBlob = await api.downloadFile(fileId, token);
+
+      const blob = mime
+        ? new Blob([downloadedBlob], { type: mime })
+        : downloadedBlob;
+
+      const url = URL.createObjectURL(blob);
+
+      api._blobCache.set(key, url);
+
+      return url;
+    },
+
+    fileList(h) {
+      const files = Array.isArray(h && h.files) ? h.files : [];
+
+      const pick = (object, ...keys) => {
+        for (const key of keys) {
+          if (
+            object &&
+            object[key] != null &&
+            object[key] !== ""
+          ) {
+            return object[key];
+          }
+        }
+
+        return undefined;
+      };
+
+      return files
+        .map((file) => {
+          const fname = String(
+            pick(
+              file,
+              "nama_file",
+              "filename",
+              "file_name",
+              "nama",
+              "name"
+            ) || "file"
+          );
+
+          const mime = String(
+            pick(
+              file,
+              "tipe_file",
+              "mime_type",
+              "content_type",
+              "mime",
+              "file_type",
+              "mimeType",
+              "type"
+            ) || ""
+          ).toLowerCase();
+
+          const extension =
+            fname.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] || "";
+
+          const mimeByExtension = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".gif": "image/gif",
+            ".webp": "image/webp",
+            ".avif": "image/avif",
+            ".bmp": "image/bmp",
+            ".mp3": "audio/mpeg",
+            ".wav": "audio/wav",
+            ".ogg": "audio/ogg",
+            ".m4a": "audio/mp4",
+            ".opus": "audio/opus"
+          };
+
+          return {
+            fileId: pick(file, "file_id", "id"),
+            fname,
+            size:
+              Number(
+                pick(file, "ukuran_file", "size", "file_size")
+              ) || 0,
+            mime: mime || mimeByExtension[extension] || ""
+          };
+        })
+        .filter((file) => file.fileId != null);
+    },
+
+    /* JOIN ROOM */
 
     async joinMock(roomId, username) {
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
 
-      const u = username.trim();
+      const cleanName = username.trim();
 
-      if (!u) throw { code: "INVALID_USERNAME" };
-      if (MOCK_TAKEN.includes(u.toLowerCase())) throw { code: "USERNAME_TAKEN" };
+      if (!cleanName) {
+        throw { code: "INVALID_USERNAME" };
+      }
 
-      const cid = newId();
-      const token = api.savedTokenFor(u) || newId();
+      if (MOCK_TAKEN.includes(cleanName.toLowerCase())) {
+        throw { code: "USERNAME_TAKEN" };
+      }
+
+      const clientId = newId();
+      const token = api.savedTokenFor(cleanName) || newId();
 
       return {
-        client_id: cid,
+        client_id: clientId,
         client_token: token,
         room_id: Number(roomId),
-        username: u,
+        username: cleanName,
         member_count: 1,
-        members: [{ client_id: cid, username: u }],
+        members: [
+          {
+            client_id: clientId,
+            username: cleanName
+          }
+        ]
       };
     },
 
-    joinReal(roomId, username) {
+    joinReal(roomId, username, options = {}) {
       return new Promise((resolve, reject) => {
         let settled = false;
         let timer = null;
+
         const ws = new WebSocket(WS_BASE_URL + "/ws/chat");
 
         const fail = (code) => {
           if (settled) return;
+
           settled = true;
 
-          if (timer) clearTimeout(timer);
+          if (timer) {
+            clearTimeout(timer);
+          }
 
           try {
             ws.close();
@@ -228,89 +284,142 @@ fileList(h) {
         };
 
         ws.onopen = () => {
-          ws.send(JSON.stringify({
-            type: "join",
-            data: {
-              room_id: Number(roomId),
-              username: username.trim(),
-              client_token: api.savedTokenFor(username),
-            },
-          }));
+          ws.send(
+            JSON.stringify({
+              type: "join",
+              data: {
+                room_id: Number(roomId),
+                username: username.trim(),
+                client_token: api.savedTokenFor(username)
+              }
+            })
+          );
         };
 
-        ws.onmessage = (e) => {
-          if (settled) return;
-
-          let msg;
+        ws.onmessage = (event) => {
+          let message;
 
           try {
-            msg = JSON.parse(e.data);
+            message = JSON.parse(event.data);
           } catch (_) {
             return;
           }
 
-          if (msg.type === "joined") {
+          if (message.type === "joined" && !settled) {
             settled = true;
-            if (timer) clearTimeout(timer);
 
-            api.socket = ws;
-            const info = msg.data;
+            if (timer) {
+              clearTimeout(timer);
+            }
+
+            if (!options.separate) {
+              api.socket = ws;
+            }
+
+            const info = message.data;
 
             if (info.client_token) {
               api.saveSession(username.trim(), info.client_token);
             }
 
-            resolve(info);
-          } else if (msg.type === "join_error") {
-            fail(msg.data && msg.data.code);
+            resolve({
+              ...info,
+              socket: ws
+            });
+
+            return;
+          }
+
+          if (message.type === "join_error" && !settled) {
+            fail(
+              message.data && message.data.code
+            );
+
+            return;
+          }
+
+          // Event setelah joined tetap diterima.
+          if (settled && typeof options.onMessage === "function") {
+            options.onMessage(message);
           }
         };
 
-        ws.onerror = () => fail("NETWORK");
-        ws.onclose = () => {
-          if (!settled) fail("NETWORK");
+        ws.onerror = () => {
+          if (!settled) {
+            fail("NETWORK");
+          }
         };
 
-        timer = setTimeout(() => fail("NETWORK"), 8000);
+        ws.onclose = () => {
+          if (!settled) {
+            fail("NETWORK");
+          }
+        };
+
+        timer = setTimeout(() => {
+          fail("NETWORK");
+        }, 8000);
       });
     },
 
-    joinRoom(roomId, username) {
-      return isMock()
-        ? api.joinMock(roomId, username)
-        : api.joinReal(roomId, username);
+    async joinRoom(roomId, username, options = {}) {
+      if (isMock()) {
+        return api.joinMock(roomId, username);
+      }
+
+      return api.joinReal(roomId, username, options);
     },
 
-    /* ======================================================
-       CHECK USERNAME
-       Try joining and immediately leave.
-       ====================================================== */
+    /* CLOSE WEBSOCKET */
+
+    closeSocket(socket = api.socket, sendLeave = true) {
+      if (!socket) return;
+
+      try {
+        if (
+          sendLeave &&
+          socket.readyState === WebSocket.OPEN
+        ) {
+          socket.send(
+            JSON.stringify({
+              type: "leave",
+              data: {}
+            })
+          );
+        }
+      } catch (_) {}
+
+      try {
+        socket.close();
+      } catch (_) {}
+
+      if (api.socket === socket) {
+        api.socket = null;
+      }
+    },
+
+    /* CHECK USERNAME */
 
     async checkJoin(roomId, username) {
       const info = await api.joinRoom(roomId, username);
 
-      if (api.socket) {
-        try {
-          api.socket.send(JSON.stringify({ type: "leave", data: {} }));
-          api.socket.close();
-        } catch (_) {}
-
-        api.socket = null;
+      if (info.socket) {
+        api.closeSocket(info.socket);
+      } else if (api.socket) {
+        api.closeSocket(api.socket);
       }
 
       return info;
     },
 
-    /* ======================================================
-       MESSAGE HISTORY
-       GET /messages/{room_id}
-       ====================================================== */
+    /* MESSAGE HISTORY */
 
     async getMessages(roomId, token, limit = 50) {
       if (isMock()) {
-        await new Promise((r) => setTimeout(r, 300));
+        await new Promise((resolve) => setTimeout(resolve, 300));
 
-        const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+        const ago = (minutes) =>
+          new Date(Date.now() - minutes * 60000).toISOString();
 
         return {
           items: [
@@ -322,7 +431,7 @@ fileList(h) {
               waktu_pesan: ago(14),
               waktu_diubah: null,
               status_dihapus: false,
-              files: [],
+              files: []
             },
             {
               pesan_id: 2,
@@ -332,43 +441,27 @@ fileList(h) {
               waktu_pesan: ago(11),
               waktu_diubah: null,
               status_dihapus: false,
-              files: [],
-            },
-            {
-              pesan_id: 3,
-              room_id: Number(roomId),
-              username: "Sia",
-              isi_pesan: null,
-              waktu_pesan: ago(8),
-              waktu_diubah: null,
-              status_dihapus: true,
-              files: [],
-            },
-            {
-              pesan_id: 4,
-              room_id: Number(roomId),
-              username: "senja_biru",
-              isi_pesan: "Nice to meet you all!",
-              waktu_pesan: ago(3),
-              waktu_diubah: null,
-              status_dihapus: false,
-              files: [],
-            },
+              files: []
+            }
           ],
           has_more: false,
-          next_before_id: null,
+          next_before_id: null
         };
       }
 
       const data = await api.request(
-        "/messages/" + encodeURIComponent(roomId) + "?limit=" + encodeURIComponent(limit),
+        "/messages/" +
+          encodeURIComponent(roomId) +
+          "?limit=" +
+          encodeURIComponent(limit),
         {
           method: "GET",
-          headers: { "X-Client-Token": token },
+          headers: {
+            "X-Client-Token": token
+          }
         }
       );
 
-      // Backend bisa mengirim array langsung atau dibungkus objek
       const items = Array.isArray(data)
         ? data
         : (data && (data.items || data.messages || data.data)) || [];
@@ -376,117 +469,124 @@ fileList(h) {
       return {
         items,
         has_more: !!(data && data.has_more),
-        next_before_id: (data && data.next_before_id) || null,
+        next_before_id:
+          (data && data.next_before_id) || null
       };
     },
-    /* ======================================================
-       SEND MESSAGE
-       POST /messages/{room_id}/send  (multipart/form-data)
-       ====================================================== */
 
-   
-async sendMessage(roomId, text, files, token) {
-  if (isMock()) {
-    await new Promise((r) => setTimeout(r, 150));
-    return { success: true };
-  }
+    /* SEND MESSAGE */
 
-  const form = new FormData();
+    async sendMessage(roomId, text, files, token) {
+      if (isMock()) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return { success: true };
+      }
 
-  if (text) {
-    form.append("text", text);
-  }
+      const form = new FormData();
 
-  // Tetap mendukung pemanggilan dengan satu File.
-  const fileList = Array.isArray(files)
-    ? files
-    : files
-      ? [files]
-      : [];
+      if (text) {
+        form.append("text", text);
+      }
 
-  // Semua file dikirim dalam SATU request.
-  fileList.forEach((file) => {
-    form.append("files", file, file.name);
-  });
+      const fileList = Array.isArray(files)
+        ? files
+        : files
+          ? [files]
+          : [];
 
-  return api.request(
-    "/messages/" + encodeURIComponent(roomId) + "/send",
-    {
-      method: "POST",
-      headers: {
-        "X-Client-Token": token
-      },
-      body: form
-    }
-  );
-},
+      fileList.forEach((file) => {
+        form.append("files", file, file.name);
+      });
 
-    /* ======================================================
-       EDIT MESSAGE
-       PATCH /rooms/{room_id}/messages/{message_id}
+      return api.request(
+        "/messages/" +
+          encodeURIComponent(roomId) +
+          "/send",
+        {
+          method: "POST",
+          headers: {
+            "X-Client-Token": token
+          },
+          body: form
+        }
+      );
+    },
 
-       Server must verify message ownership.
-       ====================================================== */
+    /* EDIT MESSAGE */
 
-   async editMessage(messageId, text, token) {
-  if (isMock()) {
-    await new Promise((r) => setTimeout(r, 200));
-    return { success: true, pesan_id: messageId, isi_pesan: text };
-  }
-  return api.request("/messages/" + encodeURIComponent(messageId), {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", "X-Client-Token": token },
-    body: JSON.stringify({ text }),
-  });
-},
+    async editMessage(messageId, text, token) {
+      if (isMock()) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
 
+        return {
+          success: true,
+          pesan_id: messageId,
+          isi_pesan: text
+        };
+      }
 
+      return api.request(
+        "/messages/" + encodeURIComponent(messageId),
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Client-Token": token
+          },
+          body: JSON.stringify({ text })
+        }
+      );
+    },
 
-    /* ======================================================
-       DELETE MESSAGE
-       DELETE /rooms/{room_id}/messages/{message_id}
+    /* DELETE MESSAGE */
 
-       Server must verify message ownership.
-       ====================================================== */
-async deleteMessage(messageId, token) {
-  if (isMock()) {
-    await new Promise((r) => setTimeout(r, 200));
-    return { success: true, pesan_id: messageId };
-  }
-  return api.request("/messages/" + encodeURIComponent(messageId), {
-    method: "DELETE",
-    headers: { "X-Client-Token": token },
-  });
-},
+    async deleteMessage(messageId, token) {
+      if (isMock()) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
 
+        return {
+          success: true,
+          pesan_id: messageId
+        };
+      }
 
+      return api.request(
+        "/messages/" + encodeURIComponent(messageId),
+        {
+          method: "DELETE",
+          headers: {
+            "X-Client-Token": token
+          }
+        }
+      );
+    },
 
-    /* ======================================================
-       DELETE MULTIPLE MESSAGES
-       ====================================================== */
-async deleteMessages(messageIds, token) {
-  const results = [];
-  for (const id of messageIds) results.push(await api.deleteMessage(id, token));
-  return results;
-},
-  
+    /* DELETE MULTIPLE MESSAGES */
 
-    /* ======================================================
-       ERROR MESSAGES
-       ====================================================== */
+    async deleteMessages(messageIds, token) {
+      const results = [];
+
+      for (const id of messageIds) {
+        results.push(
+          await api.deleteMessage(id, token)
+        );
+      }
+
+      return results;
+    },
+
+    /* ERROR MESSAGES */
 
     errorMessage(code) {
       return MESSAGES[code] || MESSAGES.UNKNOWN;
     },
 
-    /* ======================================================
-       STORAGE KEYS
-       ====================================================== */
+    /* STORAGE KEYS */
 
     keys: {
       token: KEY_TOKEN,
-      user: KEY_USER,
-    },
+      user: KEY_USER
+    }
   };
 
   return api;

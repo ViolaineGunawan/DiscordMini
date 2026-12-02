@@ -603,18 +603,18 @@ let mime = String(
     } catch (_) {}
   }
 
-  function updateCounts() {
-    const n = members.size;
+function updateCounts() {
+  const roomCount = members.size;
 
-    $("#rMembers").textContent = formatNumber(n);
-    $("#totalOnline").textContent = formatNumber(n);
+  // Navbar bawah: jumlah anggota room ini
+  $("#rMembers").textContent = formatNumber(roomCount);
 
-    saveMembers();
+  saveMembers();
 
-    if (infoModal.classList.contains("open")) {
-      renderInfoModal();
-    }
+  if (infoModal.classList.contains("open")) {
+    renderInfoModal();
   }
+}
 
   fillThumb($("#rThumb"), room);
   $("#rName").textContent = room.name;
@@ -647,8 +647,10 @@ let mime = String(
     return Date.parse(s) || 0;
   };
 
+ 
   /* ---------- WebSocket realtime dari server ---------- */
   const ws = DiscordApi.socket;
+  let callState = null;
 
   if (ws) {
     ws.onmessage = (e) => {
@@ -662,12 +664,17 @@ let mime = String(
 
       const p = (d && d.data) || {};
 
+ 
       // Member bergabung
       if (d.type === "member_joined" && p.username) {
-        members.set(p.client_id, {
-          name: p.username,
-          tag: tagOf(p)
-        });
+        const clientId = pick(p, "client_id", "cid");
+
+        if (clientId) {
+          members.set(clientId, {
+            name: p.username,
+            tag: tagOf(p)
+          });
+        }
 
         addNote(
           "@" + labelOf(p.username, tagOf(p)) + " joined"
@@ -678,47 +685,110 @@ let mime = String(
 
       // Member keluar
       else if (d.type === "member_left") {
-        const old = members.get(p.client_id);
+        const clientId = pick(p, "client_id", "cid");
+        const username = String(
+          pick(p, "username", "name") || ""
+        ).toLowerCase();
 
-        members.delete(p.client_id);
+        const tag = tagOf(p);
+        let removed = false;
 
-        const who = (old && old.name) || p.username;
+        // Hapus berdasarkan client ID
+        if (clientId && members.has(clientId)) {
+          members.delete(clientId);
+          removed = true;
+        }
+
+        // Fallback jika client ID tidak dikirim server
+        if (!removed) {
+          for (const [id, member] of members.entries()) {
+            const sameTag =
+              tag && member.tag && member.tag === tag;
+
+            const sameName =
+              username &&
+              member.name.toLowerCase() === username;
+
+            if (sameTag || sameName) {
+              members.delete(id);
+              removed = true;
+              break;
+            }
+          }
+        }
+
+        if (removed) {
+          updateCounts();
+        }
+
+        const who = pick(p, "username", "name");
 
         if (who) {
           addNote(
-            "@" +
-            labelOf(
-              who,
-              old ? old.tag : tagOf(p)
-            ) +
-            " left"
+            "@" + labelOf(who, tag) + " left"
           );
         }
 
-        updateCounts();
+        console.log("[room member_left]", {
+          payload: p,
+          removed,
+          remaining: members.size
+        });
       }
 
       // Pesan baru dari server
-else if (d.type === "new_message" || d.type === "message") {
-  const sid = pick(p, "pesan_id", "message_id", "id");
-  const id = "srv-" + sid;
-  if (stream.querySelector('.msg[data-id="' + CSS.escape(id) + '"]')) return;
-  const htag = shortTag(pick(p, "sender_tag", "tag"));
-  if (htag && htag === myTag) return;
+      else if (
+        d.type === "new_message" ||
+        d.type === "message"
+      ) {
+        const sid = pick(p, "pesan_id", "message_id", "id");
+        const id = "srv-" + sid;
 
-  const uname = String(p.username || "unknown");
-  const text = pick(p, "isi_pesan", "text") || "";
-  const base = {
-    cid: "srv-" + uname + htag, name: uname, tag: htag,
-    ts: timeOf(pick(p, "waktu_pesan", "created_at")) || Date.now()
-  };
-  const files = DiscordApi.fileList(p);
+        if (
+          stream.querySelector(
+            '.msg[data-id="' + CSS.escape(id) + '"]'
+          )
+        ) return;
 
-  if (!files.length) addMessage({ ...base, id, text, file: false });
-  else files.forEach((f, i) => addMessage({
-    ...base, id: id + (i ? "-f" + i : ""), text: i === 0 ? text : "", file: true, ...f
-  }));
-}
+        const htag = shortTag(
+          pick(p, "sender_tag", "tag")
+        );
+
+        if (htag && htag === myTag) return;
+
+        const uname = String(p.username || "unknown");
+        const text = pick(p, "isi_pesan", "text") || "";
+
+        const base = {
+          cid: "srv-" + uname + htag,
+          name: uname,
+          tag: htag,
+          ts: timeOf(
+            pick(p, "waktu_pesan", "created_at")
+          ) || Date.now()
+        };
+
+        const files = DiscordApi.fileList(p);
+
+        if (!files.length) {
+          addMessage({
+            ...base,
+            id,
+            text,
+            file: false
+          });
+        } else {
+          files.forEach((f, i) => {
+            addMessage({
+              ...base,
+              id: id + (i ? "-f" + i : ""),
+              text: i === 0 ? text : "",
+              file: true,
+              ...f
+            });
+          });
+        }
+      }
 
       // Pesan diedit
       else if (d.type === "message_edited") {
@@ -729,7 +799,6 @@ else if (d.type === "new_message" || d.type === "message") {
             "message_id",
             "id"
           ),
-
           pick(p, "isi_pesan", "text") || "",
           p.username
         );
@@ -748,6 +817,40 @@ else if (d.type === "new_message" || d.type === "message") {
           ],
           null
         );
+      }
+
+      // Status panggilan
+      else if (d.type === "call_status") {
+        callState = p
+          ? {
+              hostId: p.host_id,
+              participants: p.participants || []
+            }
+          : null;
+
+  if (callUiReady) {
+  refreshCall();
+}
+      }
+
+      // Panggilan dimulai
+      else if (d.type === "call_started") {
+        callState = {
+          hostId: p.host_id,
+          participants: p.participants || []
+        };
+
+if (callUiReady) {
+  refreshCall();
+}
+      }
+
+      // Panggilan berakhir
+      else if (d.type === "call_ended") {
+        callState = null;
+  if (callUiReady) {
+  refreshCall();
+}
       }
     };
 
@@ -1380,156 +1483,125 @@ files.forEach((f, i) => {
     }
   });
 
-  /* ---------- Panggilan suara ---------- */
-  const callBtn = $("#callBtn");
-  const callTime = $("#callTime");
-  const callDot = $("#callDot");
-  const callModal = $("#callModal");
-  const callDialog = callModal.querySelector(".dialog");
+ /* ---------- Panggilan suara ---------- */
+const callBtn = $("#callBtn");
+const callTime = $("#callTime");
+const callDot = $("#callDot");
+const callModal = $("#callModal");
+const callDialog = callModal.querySelector(".dialog");
+let callLastFocus = null;
 
-  let callState = null;
-  let callLastFocus = null;
+function callCountText(s) {
+  const n = s ? s.participants.length : 0;
+  return " · " + n + " people in the call";
+}
 
-  function callCountText(s) {
-    const n = s
-      ? Object.keys(s.members).length
-      : 0;
+function getClientName(clientId) {
+  const member = members.get(clientId);
+  return member ? member.name : "";
+}
 
-    return " · " + n + " people in the call";
+function refreshCall() {
+  const live = !!callState;
+
+  callBtn.classList.toggle("live", live);
+  callTime.hidden = !live;
+  callDot.hidden = !live;
+
+  if (live) {
+    callTime.textContent = "In call";
+
+    callBtn.setAttribute(
+      "aria-label",
+      "Join ongoing call"
+    );
+
+    callBtn.title = "Join call";
+  } else {
+    callTime.textContent = "";
+
+    callBtn.setAttribute(
+      "aria-label",
+      "Start voice call"
+    );
+
+    callBtn.title = "Voice call";
   }
 
-  function refreshCall() {
-    callState = CallStore.get(room.id);
-
-    const live = !!callState;
-
-    callBtn.classList.toggle("live", live);
-
-    callTime.hidden = !live;
-    callDot.hidden = !live;
-
-    if (live) {
-      const t = formatDuration(
-        Date.now() - callState.startedAt
-      );
-
-      callTime.textContent =
-        (matchMedia("(max-width: 520px)").matches
-          ? ""
-          : "In call ") + t;
-
-      callBtn.setAttribute(
-        "aria-label",
-        "Join call, ongoing for " + t
-      );
-
-      callBtn.title = "Join call";
-
-    } else {
-      callBtn.setAttribute(
-        "aria-label",
-        "Start voice call"
-      );
-
-      callBtn.title = "Voice call";
-    }
-
-    if (callModal.classList.contains("open")) {
-      fillCallDialog();
-    }
-  }
-
-  function fillCallDialog() {
-    const live = !!callState;
-
-    $("#cTitle").textContent = live
-      ? "Join call?"
-      : "Start call?";
-
-    $("#cDesc").textContent = live
-      ? "A call in " +
-        room.name +
-        " has started" +
-        (callState.hostName
-          ? " by @" + callState.hostName
-          : "") +
-        ". Join as @" +
-        name +
-        "?"
-
-      : "Start a voice call in " +
-        room.name +
-        " and room members will be notified. Make sure your microphone is ready.";
-
-    $("#cLive").hidden = !live;
-
-    if (live) {
-      $("#cTime").textContent =
-        formatDuration(
-          Date.now() - callState.startedAt
-        );
-
-      $("#cCount").textContent =
-        callCountText(callState);
-    }
-  }
-
-  function setBgInert(on) {
-    $(".app").inert = on;
-  }
-
-  function openCall() {
-    refreshCall();
-
-    callLastFocus = callBtn;
-
+  if (callModal.classList.contains("open")) {
     fillCallDialog();
+  }
+}
 
-    callModal.inert = false;
+function fillCallDialog() {
+  const live = !!callState;
 
-    callModal.setAttribute(
-      "aria-hidden",
-      "false"
-    );
+  const hostName = live
+    ? getClientName(callState.hostId)
+    : "";
 
-    callModal.classList.add("open");
+  $("#cTitle").textContent = live
+    ? "Join call?"
+    : "Start call?";
 
-    document.documentElement.classList.add(
-      "modal-open"
-    );
+  $("#cDesc").textContent = live
+    ? "A call in " + room.name + " has started" +
+      (hostName ? " by @" + hostName : "") +
+      ". Join as @" + name + "?"
+    : "Start a voice call in " + room.name +
+      " and room members will be notified. Make sure your microphone is ready.";
 
-    setBgInert(true);
+  $("#cLive").hidden = !live;
 
-    requestAnimationFrame(() => {
-      $("#cYes").focus();
-    });
+  if (live) {
+    $("#cTime").textContent = "Ongoing";
+    $("#cCount").textContent = callCountText(callState);
+  }
+}
+
+function setBgInert(on) {
+  $(".app").inert = on;
+}
+
+function openCall() {
+  // Minta status terbaru dari backend.
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({
+      type: "call_get"
+    }));
   }
 
-  function closeCall() {
-    if (!callModal.classList.contains("open")) {
-      return;
-    }
+  callLastFocus = callBtn;
+  fillCallDialog();
 
-    callModal.classList.remove("open");
+  callModal.inert = false;
+  callModal.setAttribute("aria-hidden", "false");
+  callModal.classList.add("open");
 
-    callModal.setAttribute(
-      "aria-hidden",
-      "true"
-    );
+  document.documentElement.classList.add("modal-open");
+  setBgInert(true);
 
-    callModal.inert = true;
+  requestAnimationFrame(() => {
+    $("#cYes").focus();
+  });
+}
 
-    document.documentElement.classList.remove(
-      "modal-open"
-    );
+function closeCall() {
+  if (!callModal.classList.contains("open")) return;
 
-    setBgInert(false);
+  callModal.classList.remove("open");
+  callModal.setAttribute("aria-hidden", "true");
+  callModal.inert = true;
 
-    callBtn.focus();
-  }
+  document.documentElement.classList.remove("modal-open");
+  setBgInert(false);
 
-  callBtn.addEventListener("click", openCall);
+  callBtn.focus();
+}
 
+callBtn.addEventListener("click", openCall);
+callUiReady = true;
+refreshCall();
   /* ---------- Room info popup ---------- */
   function renderInfoModal() {
     fillThumb($("#iThumb"), room);
@@ -1651,10 +1723,7 @@ files.forEach((f, i) => {
   });
 
   callModal.addEventListener("click", (e) => {
-    if (
-      e.target === callModal ||
-      e.target.closest("[data-close]")
-    ) {
+    if (e.target === callModal ||e.target.closest("[data-close]")) {
       closeCall();
     }
   });

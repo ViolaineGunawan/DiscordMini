@@ -202,21 +202,20 @@ function render(animate = false) {
   );
 }
 
+
 /* ---------- Online counts ---------- */
 
 function updateCounts() {
   let total = 0;
 
-  // Count online users from active rooms only.
   for (const r of ROOMS) {
     if (r.active !== false) {
-      total += r.n;
+      total += Math.max(0, Number(r.n) || 0);
     }
   }
 
   totalEl.textContent = fmt(total);
 
-  // Update visible room counts.
   for (const r of ROOMS) {
     const ref = refs.get(r.id);
 
@@ -230,18 +229,55 @@ function updateCounts() {
   }
 }
 
-// Simulation: remove when connected to real online data.
-function drift() {
-  for (const r of ROOMS) {
-    if (r.active === false) continue;
+/* ---------- Refresh online counts ---------- */
 
-    const step = Math.floor(Math.random() * 5) - 2;
+let refreshingRooms = false;
 
-    r.n = Math.max(3, r.n + step);
+async function refreshOnlineCounts() {
+  if (refreshingRooms || document.visibilityState === "hidden") {
+    return;
   }
 
-  updateCounts();
+  refreshingRooms = true;
+
+  try {
+    const previousRooms = new Map(
+      ROOMS.map(r => [String(r.id), r])
+    );
+
+    await loadRoomsFromApi();
+
+    // Pertahankan referensi room agar popup tidak kehilangan data.
+    if (activeRoom) {
+      activeRoom = ROOMS.find(
+        r => String(r.id) === String(activeRoom.id)
+      ) || null;
+    }
+
+    render(false);
+    updateCounts();
+  } catch (err) {
+    console.warn("Online count refresh failed:", err);
+  } finally {
+    refreshingRooms = false;
+  }
 }
+
+// Refresh setiap 3 detik.
+const onlineRefreshTimer = setInterval(
+  refreshOnlineCounts,
+  3000
+);
+
+// Refresh saat pengguna kembali membuka tab.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    refreshOnlineCounts();
+  }
+});
+
+
+
 
 /* ==========================================================
    Join popup
