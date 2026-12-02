@@ -193,8 +193,6 @@ const ROOMS_KEY = "discordmini:rooms";
         photo: r.photo === ""
           ? ""
           : (okPhoto ? r.photo : "https://picsum.photos/seed/dm-" + r.id + "/240/240"),
-        admins: names(r.admins),
-        members: names(r.members),
       });
     }
 

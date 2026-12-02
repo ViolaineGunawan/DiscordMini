@@ -21,10 +21,9 @@
 
   history.replaceState(null, "", location.pathname + "?id=" + encodeURIComponent(room.id));
   document.title = "Room info · " + room.name + " — Discord Mini";
-
   $("#backBtn").href = "room.html?id=" + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
 
-  // Room information
+  /* ---------- Info room ---------- */
   fillThumb($("#aThumb"), room);
   $("#aName").textContent = room.name;
 
@@ -36,61 +35,50 @@
     d.classList.add("none");
   }
 
-  // TAMBAHKAN DI SINI
-  // Created date
-  const created = room.createdAt
+  $("#aCreated").textContent = room.createdAt
     ? new Date(room.createdAt).toLocaleString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false
+        day: "2-digit", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit", hour12: false
       })
     : "Unknown";
 
-  $("#aCreated").textContent = created;
-
-  // Daftar peserta dari snapshot yang disimpan room.js
-
-
-
-  
-
-  // Daftar peserta dari snapshot yang disimpan room.js
-  // Nantinya bisa diganti dengan data server.
-  let names = [];
+  /* ---------- Daftar peserta (snapshot dari room.js) ---------- */
+  let list = [];
 
   try {
-    names = JSON.parse(sessionStorage.getItem("discordmini:members:" + room.id) || "[]");
+    list = JSON.parse(sessionStorage.getItem("discordmini:members:" + room.id) || "[]");
   } catch (_) {}
 
-  names = Array.isArray(names)
-    ? names.filter((n) => typeof n === "string" && !validateUsername(n))
-    : [];
+  // Menerima format lama (teks saja) maupun baru ({ name, tag, me })
+  list = (Array.isArray(list) ? list : [])
+    .map((m) => (typeof m === "string" ? { name: m, tag: "", me: false } : m))
+    .filter((m) => m && typeof m.name === "string" && !validateUsername(m.name))
+    .map((m) => ({
+      name: m.name,
+      tag: String(m.tag || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 8),
+      me: !!m.me
+    }));
 
-  const me = name.toLowerCase();
+  if (!list.some((m) => m.me)) {
+    const i = list.findIndex((m) => m.name.toLowerCase() === name.toLowerCase());
+    if (i >= 0) list[i].me = true;
+    else list.unshift({ name, tag: "", me: true });
+  }
 
-  if (!names.some((n) => n.toLowerCase() === me)) names.unshift(name);
+  list.sort((a, b) => b.me - a.me);
 
-  names.sort((a, b) => (b.toLowerCase() === me) - (a.toLowerCase() === me));
-
-  // Avatar peserta
   function avatar(nm) {
     const a = document.createElement("span");
     a.className = "avatar";
     a.textContent = initialsOf(nm);
-
     const [a1, a2] = avatarPair(nm);
     a.style.setProperty("--a1", a1);
     a.style.setProperty("--a2", a2);
     a.setAttribute("aria-hidden", "true");
-
     return a;
   }
 
-  // Participant row
-  function row(nm) {
+  function row(m) {
     const li = document.createElement("li");
     li.className = "urow";
 
@@ -98,24 +86,18 @@
     info.className = "uinfo";
 
     const b = document.createElement("b");
-    b.textContent = nm + (nm.toLowerCase() === me ? " (You)" : "");
+    b.textContent = m.name + (m.tag ? " - ID:" + m.tag : "") + (m.me ? " (You)" : "");
 
     const sm = document.createElement("small");
     sm.textContent = "Online";
 
     info.append(b, sm);
-    li.append(avatar(nm), info);
-
+    li.append(avatar(m.name), info);
     return li;
   }
 
-  // Render participant list
-  $("#mList").replaceChildren(...names.map(row));
-  $("#mCount").textContent = names.length;
-
-  // Online count
-  $("#aOnline").textContent = formatNumber(room.n + names.length);
-  $("#totalOnline").textContent = formatNumber(
-    ROOMS.reduce((s, r) => s + r.n, 0) + names.length
-  );
+  $("#mList").replaceChildren(...list.map(row));
+  $("#mCount").textContent = list.length;
+  $("#aOnline").textContent = formatNumber(list.length);
+  $("#totalOnline").textContent = formatNumber(list.length);
 })();

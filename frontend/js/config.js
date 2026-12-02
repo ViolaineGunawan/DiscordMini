@@ -8,7 +8,13 @@
 // const API_BASE_URL = "http://127.0.0.1:8000";
 // const WS_BASE_URL  = "ws://127.0.0.1:8000";
 
-const API_BASE_URL = "http://172.16.47.216:8000";
-const WS_BASE_URL  = "ws://172.16.47.216:8000";
+// const API_BASE_URL = "http://172.16.47.216:8000";
+// const WS_BASE_URL  = "ws://172.16.47.216:8000";
+
+// const API_BASE_URL = "http://10.19.190.13:8000";
+// const WS_BASE_URL  = "ws://10.19.190.13:8000";
+
+const API_BASE_URL = "http://192.168.1.11:8000";
+const WS_BASE_URL  = "ws://192.168.1.11:8000";
 
 const USE_MOCK = false; // true = pakai data palsu, false = pakai backend asli

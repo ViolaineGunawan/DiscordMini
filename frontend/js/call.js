@@ -1,4 +1,4 @@
-
+// call.js
 /* ==========================================================
    Discord Mini — Call
 
@@ -164,18 +164,6 @@
 
   const peers = new Map();
 
-  const bots = SAMPLE_USERS.map((n, i) => ({
-    name: n,
-    state: "ringing",
-    muted: false,
-    talking: false,
-    until: 0,
-    timer: 0,
-    willAnswer: i % 3 !== 2
-  }));
-
-  const botByName = (n) => bots.find((b) => b.name === n);
-
   /* ---------- Render: In Call ---------- */
   const inList = $("#inList");
   const inRefs = new Map();
@@ -254,17 +242,6 @@
           talking: p.speaking
         })
       );
-    }
-
-    for (const b of bots) {
-      if (b.state === "incall") {
-        rows.push(
-          inRow("b:" + b.name, b.name, {
-            muted: b.muted,
-            talking: b.talking
-          })
-        );
-      }
     }
 
     inList.replaceChildren(...rows);
@@ -355,245 +332,6 @@
     renderIn();
     renderCalling();
   }
-
-  /* ---------- Simulasi anggota (bots) ---------- */
-  function ring(b) {
-    clearTimeout(b.timer);
-
-    b.state = "ringing";
-
-    if (b.willAnswer) {
-      b.timer = setTimeout(() => answer(b), 2000 + Math.random() * 7000);
-    } else {
-      // Tidak menjawab akan ditampilkan sebagai No answer.
-      b.timer = setTimeout(() => {
-        if (ended) return;
-
-        if (b.state === "ringing") {
-          b.state = "missed";
-          renderCalling();
-        }
-      }, 6000 + Math.random() * 8000);
-    }
-  }
-
-  function answer(b) {
-    if (ended || b.state !== "ringing") return;
-
-    b.state = "incall";
-    b.muted = Math.random() < 0.25;
-
-    renderAll();
-    toast("@" + b.name + " joined the call");
-  }
-
-  every(() => {
-    if (ended) return;
-
-    const now = Date.now();
-
-    for (const b of bots) {
-      if (b.state !== "incall") continue;
-
-      if (b.muted) {
-        b.talking = false;
-        continue;
-      }
-
-      if (!b.talking && Math.random() < 0.28) {
-        b.talking = true;
-        b.until = now + 1200 + Math.random() * 2600;
-
-        setTalking("b:" + b.name, true);
-      } else if (b.talking && now > b.until) {
-        b.talking = false;
-
-        setTalking("b:" + b.name, false);
-      }
-    }
-  }, 500);
-
-  /* ---------- Menu tiga titik ---------- */
-  const menu = $("#menu");
-  const menuItems = [...menu.querySelectorAll("[data-act]")];
-
-  const canInvite = (b) => b.state === "missed";
-
-  function placeMenu() {
-    if (!menuBtn) return;
-
-    const r = menuBtn.getBoundingClientRect();
-
-    menu.hidden = false;
-
-    const mw = menu.offsetWidth;
-    const mh = menu.offsetHeight;
-
-    const left = Math.min(
-      Math.max(8, r.right - mw),
-      innerWidth - mw - 8
-    );
-
-    let top = r.bottom + 6;
-
-    if (top + mh > innerHeight - 8) {
-      top = Math.max(8, r.top - mh - 6);
-    }
-
-    menu.style.left = left + "px";
-    menu.style.top = top + "px";
-  }
-
-  function refreshMenu() {
-    if (!menuBot) return;
-
-    const b = botByName(menuBot);
-
-    const btn = b && callList.querySelector(
-      '[data-bot="' + CSS.escape(menuBot) + '"]'
-    );
-
-    if (!b || !btn || !canInvite(b)) {
-      closeMenu();
-      return;
-    }
-
-    menuBtn = btn;
-
-    btn.setAttribute("aria-expanded", "true");
-
-    menuItems.forEach((it) => {
-      it.disabled = !canInvite(b);
-    });
-
-    placeMenu();
-  }
-
-  function openMenu(b, btn) {
-    closeMenu();
-
-    menuBot = b.name;
-    menuBtn = btn;
-
-    btn.setAttribute("aria-expanded", "true");
-
-    menuItems.forEach((it) => {
-      it.disabled = !canInvite(b);
-    });
-
-    placeMenu();
-
-    void menu.offsetWidth;
-
-    menu.classList.add("open");
-
-    const first = menuItems.find((i) => !i.disabled);
-
-    if (first) first.focus();
-  }
-
-  function closeMenu(focusBack) {
-    if (!menuBot) return;
-
-    const btn = menuBtn;
-
-    menuBot = null;
-    menuBtn = null;
-
-    menu.classList.remove("open");
-    menu.hidden = true;
-
-    if (btn) {
-      btn.setAttribute("aria-expanded", "false");
-
-      if (focusBack && document.contains(btn)) {
-        btn.focus();
-      }
-    }
-  }
-
-  callList.addEventListener("click", (e) => {
-    const btn = e.target.closest(".dots");
-
-    if (!btn) return;
-
-    const b = botByName(btn.dataset.bot);
-
-    if (!b || !canInvite(b)) return;
-
-    if (menuBot === b.name) {
-      closeMenu(true);
-    } else {
-      closeMenu();
-      openMenu(b, btn);
-    }
-  });
-
-  // Satu-satunya aksi menu: Invite to Call.
-  menu.addEventListener("click", (e) => {
-    const it = e.target.closest("[data-act]");
-
-    if (!it || it.disabled) return;
-
-    const b = botByName(menuBot);
-
-    closeMenu(true);
-
-    if (!b || !canInvite(b)) return;
-
-    b.willAnswer = Math.random() < 0.85;
-
-    ring(b);
-
-    toast("Calling @" + b.name);
-
-    renderCalling();
-  });
-
-  menu.addEventListener("keydown", (e) => {
-    const en = menuItems.filter((i) => !i.disabled);
-
-    if (!en.length) return;
-
-    const idx = en.indexOf(document.activeElement);
-
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      en[(idx + 1 + en.length) % en.length].focus();
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      en[(idx - 1 + en.length) % en.length].focus();
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      en[0].focus();
-    } else if (e.key === "End") {
-      e.preventDefault();
-      en[en.length - 1].focus();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      closeMenu(true);
-    } else if (e.key === "Tab") {
-      closeMenu();
-    }
-  });
-
-  document.addEventListener("pointerdown", (e) => {
-    if (
-      menuBot &&
-      !menu.contains(e.target) &&
-      !e.target.closest(".dots")
-    ) {
-      closeMenu();
-    }
-  });
-
-  callList.addEventListener(
-    "scroll",
-    () => closeMenu(),
-    { passive: true }
-  );
-
-  window.addEventListener("resize", () => closeMenu());
 
   /* ---------- Mikrofon & waveform ---------- */
   const wave = $("#wave");
@@ -976,9 +714,6 @@
     // Hentikan seluruh interval yang dibuat dengan every().
     timers.forEach(clearInterval);
 
-    // Hentikan simulasi anggota.
-    bots.forEach((b) => clearTimeout(b.timer));
-
     // Hentikan mikrofon.
     if (stream) {
       stream.getTracks().forEach((t) => t.stop());
@@ -1036,8 +771,6 @@
   readPeers();
   renderAll();
   paintSelf();
-
-  bots.forEach(ring);
   renderCalling();
 
   every(heartbeat, 3000);

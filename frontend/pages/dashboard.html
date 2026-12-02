@@ -144,7 +144,7 @@
           </div>
 
           <div class="row">
-            <input id="file" type="file" hidden>
+            <input id="file" type="file" multiple hidden>
             <button type="button" class="icon-btn" id="attach" aria-label="Attach file, photo, or audio" title="Attach file, photo, or audio">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.440 11.050l-9.190 9.190a6 6 0 0 1-8.490-8.490l9.190-9.190a4 4 0 0 1 5.660 5.660l-9.200 9.190a2 2 0 0 1-2.830-2.830l8.480-8.480"/></svg>
             </button>
@@ -290,10 +290,11 @@
         <button type="button" class="btn-primary" id="cYes">Yes</button>
       </div></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="../js/config.js"></script>
-  <script src="../js/rooms.js"></script>
-  <script src="../js/callstore.js"></script>
-  <script src="../js/msgactions.js"></script>
-  <script src="../js/dashboard.js"></script>
+<script src="../js/config.js"></script>   <!-- API_BASE_URL, WS_BASE_URL, USE_MOCK -->
+<script src="../js/rooms.js"></script>
+<script src="../js/api.js"></script>      <!-- ⬅️ INI YANG HILANG -->
+<script src="../js/msgactions.js"></script>
+<script src="../js/dashboard.js"></script>
+<script src="../js/callstore.js"></script>
 </body>
 </html>

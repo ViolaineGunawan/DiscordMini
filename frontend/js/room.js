@@ -1,9 +1,9 @@
+
 // room.js
 /* ==========================================================
    Discord Mini — Room Chat
-   Pesan antar-tab (browser yang sama) disinkronkan lewat
-   BroadcastChannel sebagai simulasi. Ganti bagian `post()` dan
-   `bc.onmessage` dengan WebSocket / backend saat sudah siap.
+   Pesan antar-tab disinkronkan lewat BroadcastChannel.
+   Pesan antar-browser menggunakan WebSocket dari backend.
    ========================================================== */
 (async () => {
   "use strict";
@@ -11,45 +11,87 @@
   const $ = (s) => document.querySelector(s);
   const KEY_SESSION = "discordmini:session";
   const MAX_BYTES = 25 * 1024 * 1024; // 25 MB
-  const CID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
-  const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
+  const CID = (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : String(Date.now()) + Math.random();
+
+  const newId = () => (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : String(Date.now()) + Math.random();
 
   /* ---------- Siapa & room mana ---------- */
   const params = new URLSearchParams(location.search);
-  const room = getRoom(params.get("id"));
+  let room = getRoom(params.get("id"));
+
+  if (!room) {
+    try {
+      await loadRoomsFromApi();
+    } catch (_) {}
+
+    room = getRoom(params.get("id"));
+  }
+
   let name = "";
 
   try {
     const s = JSON.parse(sessionStorage.getItem(KEY_SESSION) || "null");
-    if (s && room && s.room === room.id) name = s.username || "";
-  } catch (_) { /* storage diblokir */ }
+
+    if (s && room && s.room === room.id) {
+      name = s.username || "";
+    }
+  } catch (_) {}
 
   if (!name) name = params.get("u") || "";
 
-  // Tanpa room / username yang valid → kembali ke daftar room
+  // Tanpa room / username valid → kembali ke daftar room
   if (!room || validateUsername(name)) {
     location.replace("../index.html");
     return;
   }
 
-  try { sessionStorage.setItem(KEY_SESSION, JSON.stringify({ room: room.id, username: name })); } catch (_) {}
-  history.replaceState(null, "", location.pathname + "?id=" + encodeURIComponent(room.id));
+  try {
+    sessionStorage.setItem(
+      KEY_SESSION,
+      JSON.stringify({ room: room.id, username: name })
+    );
+  } catch (_) {}
+
+  history.replaceState(
+    null,
+    "",
+    location.pathname + "?id=" + encodeURIComponent(room.id)
+  );
+
   document.title = room.name + " — Discord Mini";
 
-  /* ---------- Join ke room (WebSocket / mock) ---------- */
+  /* ---------- Join ke room ---------- */
   let joined;
 
   try {
     joined = await DiscordApi.joinRoom(room.id, name);
   } catch (e) {
     const code = (e && e.code) || "UNKNOWN";
-    location.replace("../index.html?join_error=" + encodeURIComponent(code) + "&room=" + encodeURIComponent(room.id));
+
+    location.replace(
+      "../index.html?join_error=" +
+      encodeURIComponent(code) +
+      "&room=" +
+      encodeURIComponent(room.id)
+    );
+
     return;
   }
 
   try {
-    sessionStorage.setItem(DiscordApi.keys.token, joined.client_token);
-    sessionStorage.setItem(DiscordApi.keys.user, joined.username);
+    sessionStorage.setItem(
+      DiscordApi.keys.token,
+      joined.client_token
+    );
+
+    sessionStorage.setItem(
+      DiscordApi.keys.user,
+      joined.username
+    );
   } catch (_) {}
 
   /* ---------- Elemen ---------- */
@@ -61,72 +103,121 @@
   const fileInput = $("#file");
   const pendingBox = $("#pending");
   const toastEl = $("#toast");
+  const infoModal = $("#infoModal");
 
   /* ---------- Helpers ---------- */
   function el(tag, cls, text) {
     const n = document.createElement(tag);
+
     if (cls) n.className = cls;
     if (text != null) n.textContent = text;
+
     return n;
   }
 
+  const shortTag = (t) =>
+    String(t || "")
+      .replace(/[^A-Za-z0-9_-]/g, "")
+      .slice(0, 8);
+
+  const labelOf = (nm, tag) =>
+    tag ? nm + " - ID:" + tag : nm;
+
   const PAIRS = [
-    ["#cfe6ff", "#e3d4ff"], ["#ffd3e6", "#ffe6c9"], ["#c9f3e4", "#cfe6ff"],
-    ["#e3d4ff", "#ffd3e6"], ["#ffe6c9", "#c9f3e4"], ["#d8c8ff", "#cfe6ff"]
+    ["#cfe6ff", "#e3d4ff"],
+    ["#ffd3e6", "#ffe6c9"],
+    ["#c9f3e4", "#cfe6ff"],
+    ["#e3d4ff", "#ffd3e6"],
+    ["#ffe6c9", "#c9f3e4"],
+    ["#d8c8ff", "#cfe6ff"]
   ];
 
   function hash(s) {
     let h = 0;
-    for (const c of s) h = (h * 31 + c.codePointAt(0)) >>> 0;
+
+    for (const c of s) {
+      h = (h * 31 + c.codePointAt(0)) >>> 0;
+    }
+
     return h;
   }
 
   function initials(n) {
     const parts = n.split(/[._-]+/).filter(Boolean);
     const first = (s) => [...s][0] || "";
-    const out = parts.length >= 2 ? first(parts[0]) + first(parts[1]) : [...n].slice(0, 2).join("");
+
+    const out = parts.length >= 2
+      ? first(parts[0]) + first(parts[1])
+      : [...n].slice(0, 2).join("");
+
     return out.toUpperCase();
   }
 
   function fmtTime(ts) {
-    return new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+    return new Date(ts).toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
   }
 
   function fmtSize(b) {
     if (b < 1024) return b + " B";
-    if (b < 1024 * 1024) return Math.round(b / 1024) + " KB";
+
+    if (b < 1024 * 1024) {
+      return Math.round(b / 1024) + " KB";
+    }
+
     return (b / 1024 / 1024).toFixed(1) + " MB";
   }
 
-  function kindOf(f) {
-    const t = (f.type || "").toLowerCase();
-    const n = (f.name || "").toLowerCase();
+ function kindOf(f) {
+  const t = String(f.type || f.mime || "")
+    .toLowerCase()
+    .split(";")[0]
+    .trim();
 
-    if (/^image\/(png|jpe?g|gif|webp|avif|bmp)$/.test(t)) return "image"; // SVG sengaja dianggap file biasa
-    if (t.startsWith("audio/")) return "audio";
+  const n = String(f.name || f.fname || "")
+    .toLowerCase();
 
-    if (!t) {
-      if (/\.(png|jpe?g|gif|webp|avif|bmp)$/.test(n)) return "image";
-      if (/\.(mp3|m4a|wav|ogg|oga|opus|aac|flac|weba)$/.test(n)) return "audio";
-    }
-
-    return "file";
+  if (
+    t.startsWith("image/") ||
+    /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(n)
+  ) {
+    return "image";
   }
+
+  if (
+    t.startsWith("audio/") ||
+    /\.(mp3|m4a|wav|ogg|oga|opus|aac|flac|weba)$/i.test(n)
+  ) {
+    return "audio";
+  }
+
+  return "file";
+}
 
   let toastTimer;
 
   function toast(text) {
     toastEl.textContent = text;
     toastEl.classList.add("show");
+
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove("show");
+    }, 2600);
   }
 
   /* ---------- Scroll ---------- */
   let pinned = true;
 
   chat.addEventListener("scroll", () => {
-    pinned = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 90;
+    pinned =
+      chat.scrollHeight -
+      chat.scrollTop -
+      chat.clientHeight < 90;
   }, { passive: true });
 
   function toBottom() {
@@ -135,22 +226,205 @@
   }
 
   /* ---------- Render pesan ---------- */
-  const ICON_FILE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
-  const ICON_DL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+  const ICON_FILE =
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 
-  function mediaNode(m, kind) {
+  const ICON_DL =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+
+  function imageDownloadName(m) {
+  let filename = String(m.fname || "image").trim() || "image";
+
+  const mime = String(m.mime || "")
+    .toLowerCase()
+    .split(";")[0]
+    .trim();
+
+  const extensions = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "image/avif": ".avif",
+    "image/bmp": ".bmp",
+    "image/svg+xml": ".svg"
+  };
+
+  // Kalau nama sudah punya ekstensi, jangan tambahkan lagi.
+  if (/\.[a-z0-9]{2,5}$/i.test(filename)) {
+    return filename;
+  }
+
+  return filename + (extensions[mime] || "");
+}
+ /* ---------- Media node & download lampiran ---------- */
+
+function mediaNode(m, kind) {
+  // Lampiran dari server
+  if (m.fileId != null) {
+    const token = joined.client_token;
+
+    // Kartu sementara sambil mengambil file asli
+    const placeholder = el("a", "filecard");
+    placeholder.href = "#";
+
+    const ico = el("span", "f-ico");
+    ico.innerHTML = ICON_FILE;
+
+    const txt = el("span", "f-text");
+    txt.append(
+      el("b", null, m.fname || "file"),
+      el("small", null, m.size ? fmtSize(m.size) : "")
+    );
+
+    const dl = el("span", "f-dl");
+    dl.innerHTML = ICON_DL;
+
+    placeholder.append(ico, txt, dl);
+
+    DiscordApi.downloadFile(m.fileId, token)
+      .then(async (blob) => {
+        // Baca MIME dari respons download.
+let mime = String(
+  (blob.type && blob.type !== "application/octet-stream")
+    ? blob.type
+    : (m.mime || blob.type || "")
+)
+  .toLowerCase()
+  .split(";")[0]
+  .trim();
+
+        // Jika server mengirim octet-stream, periksa isi file.
+        if (!mime || mime === "application/octet-stream") {
+          const bytes = new Uint8Array(
+            await blob.slice(0, 16).arrayBuffer()
+          );
+
+          if (
+            bytes[0] === 0x89 &&
+            bytes[1] === 0x50 &&
+            bytes[2] === 0x4E &&
+            bytes[3] === 0x47
+          ) {
+            mime = "image/png";
+          } else if (
+            bytes[0] === 0xFF &&
+            bytes[1] === 0xD8 &&
+            bytes[2] === 0xFF
+          ) {
+            mime = "image/jpeg";
+          } else if (
+            bytes[0] === 0x47 &&
+            bytes[1] === 0x49 &&
+            bytes[2] === 0x46
+          ) {
+            mime = "image/gif";
+          } else if (
+            bytes[0] === 0x52 &&
+            bytes[1] === 0x49 &&
+            bytes[2] === 0x46 &&
+            bytes[3] === 0x46 &&
+            bytes[8] === 0x57 &&
+            bytes[9] === 0x45 &&
+            bytes[10] === 0x42 &&
+            bytes[11] === 0x50
+          ) {
+            mime = "image/webp";
+          } else if (
+            bytes[0] === 0x42 &&
+            bytes[1] === 0x4D
+          ) {
+            mime = "image/bmp";
+          }
+        }
+
+        const url = URL.createObjectURL(
+          mime && mime !== blob.type
+            ? new Blob([blob], { type: mime })
+            : blob
+        );
+
+        // FOTO: tampilkan preview seperti Admin.
+        if (mime.startsWith("image/")) {
+          const a = el("a", "media-link");
+
+          a.href = url;
+          a.download = imageDownloadName({
+            ...m,
+            mime
+          });
+
+          const img = new Image();
+          img.alt = m.fname || "Image";
+          img.decoding = "async";
+          img.src = url;
+
+          img.addEventListener("load", () => {
+            if (pinned) toBottom();
+          });
+
+          a.append(img);
+          placeholder.replaceWith(a);
+          return;
+        }
+
+        // AUDIO
+        if (mime.startsWith("audio/")) {
+          const w = el("div", "audio");
+          const au = document.createElement("audio");
+
+          au.controls = true;
+          au.preload = "metadata";
+          au.src = url;
+
+          w.append(
+            au,
+            el("p", "fname", m.fname || "Audio")
+          );
+
+          placeholder.replaceWith(w);
+          return;
+        }
+
+        // FILE BIASA
+        placeholder.addEventListener("click", (ev) => {
+          ev.preventDefault();
+
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = m.fname || "file";
+
+          document.body.append(a);
+          a.click();
+          a.remove();
+        });
+      })
+      .catch((e) => {
+        console.error("Attachment preview failed:", e);
+        toast("Could not load attachment.");
+      });
+
+    return placeholder;
+  }
+
+  // Lampiran lokal / BroadcastChannel
+  if (m.url) {
     if (kind === "image") {
       const a = el("a", "media-link");
+
       a.href = m.url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      a.setAttribute("aria-label", "Open image " + m.fname);
+      a.download = imageDownloadName(m);
 
       const img = new Image();
-      img.alt = m.fname;
+      img.alt = m.fname || "Image";
       img.decoding = "async";
       img.src = m.url;
-      img.addEventListener("load", () => { if (pinned) toBottom(); });
+
+      img.addEventListener("load", () => {
+        if (pinned) toBottom();
+      });
+
       a.append(img);
       return a;
     }
@@ -158,99 +432,342 @@
     if (kind === "audio") {
       const w = el("div", "audio");
       const au = document.createElement("audio");
+
       au.controls = true;
       au.preload = "metadata";
       au.src = m.url;
-      w.append(au, el("p", "fname", m.fname));
+
+      w.append(
+        au,
+        el("p", "fname", m.fname || "Audio")
+      );
+
       return w;
     }
 
     const a = el("a", "filecard");
+
     a.href = m.url;
-    a.download = m.fname;
-    a.setAttribute("aria-label", "Download " + m.fname);
+    a.download = m.fname || "file";
 
     const ico = el("span", "f-ico");
-    ico.innerHTML = ICON_FILE; // ikon statis (bukan input user)
+    ico.innerHTML = ICON_FILE;
 
     const txt = el("span", "f-text");
-    txt.append(el("b", null, m.fname), el("small", null, fmtSize(m.size)));
+    txt.append(
+      el("b", null, m.fname || "File"),
+      el("small", null, m.size ? fmtSize(m.size) : "")
+    );
 
     const dl = el("span", "f-dl");
     dl.innerHTML = ICON_DL;
+
     a.append(ico, txt, dl);
     return a;
   }
 
+  return el("span", "fname", "Attachment unavailable");
+}
+
+
+  /* ---------- Tambah pesan ke chat ---------- */
   function addMessage(m) {
+     if (m.id && stream.querySelector('.msg[data-id="' + CSS.escape(String(m.id)) + '"]')) return;
     const mine = m.cid === CID;
-    const kind = m.file ? kindOf({ type: m.mime, name: m.fname }) : "text";
-    const row = el("div", "msg" + (mine ? " me" : ""));
+
+    const kind = m.file
+      ? kindOf({ type: m.mime, name: m.fname })
+      : "text";
+
+    const row = el(
+      "div",
+      "msg" + (mine ? " me" : "")
+    );
+
     row.dataset.id = m.id || newId();
     row.dataset.name = m.name;
+    row.dataset.tag = m.tag || "";
 
-    const av = el("span", "avatar", initials(m.name));
-    const [a1, a2] = PAIRS[hash(m.name) % PAIRS.length];
+    const av = el(
+      "span",
+      "avatar",
+      initials(m.name)
+    );
+
+    const [a1, a2] = PAIRS[
+      hash(m.name) % PAIRS.length
+    ];
+
     av.style.setProperty("--a1", a1);
     av.style.setProperty("--a2", a2);
     av.setAttribute("aria-hidden", "true");
 
     const col = el("div", "col");
-    const bubble = el("div", "bubble" + (kind !== "text" ? " media" : ""));
 
-    if (kind !== "text") bubble.append(mediaNode(m, kind));
-    if (m.text) bubble.append(el("div", kind === "text" ? "txt" : "caption", m.text));
+    const bubble = el(
+      "div",
+      "bubble" + (kind !== "text" ? " media" : "")
+    );
+
+    if (kind !== "text") {
+      bubble.append(mediaNode(m, kind));
+    }
+
+    if (m.text) {
+      bubble.append(
+        el(
+          "div",
+          kind === "text" ? "txt" : "caption",
+          m.text
+        )
+      );
+    }
 
     const brow = el("div", "brow");
+
     brow.append(bubble);
-    col.append(el("p", "who", m.name), brow, el("p", "time", fmtTime(m.ts)));
+
+    col.append(
+      el("p", "who", labelOf(m.name, m.tag)),
+      brow,
+      el("p", "time", fmtTime(m.ts))
+    );
+
     row.append(av, col);
     stream.append(row);
 
-    if (mine) MsgActions.decorate(row, { editable: !!m.text });
-    if (m.edited) MsgActions.markEdited(row);
-    if (mine || pinned) toBottom();
+    if (mine) {
+      MsgActions.decorate(row, {
+        editable: !!m.text
+      });
+    }
+
+    if (m.edited) {
+      MsgActions.markEdited(row);
+    }
+
+    if (mine || pinned) {
+      toBottom();
+    }
   }
 
+  /* ---------- System note ---------- */
   function addNote(text) {
     const n = el("div", "note");
+
     n.append(el("span", null, text));
     stream.append(n);
+
     if (pinned) toBottom();
   }
 
   /* ---------- Header & hitungan ---------- */
-  const peers = new Map(); // cid -> username (tab lain di room ini)
+  const tagOf = (o) =>
+    shortTag(o && (
+      o.sender_tag ||
+      o.tag ||
+      o.client_id
+    ));
+
+  const myTag = tagOf(joined);
+
+  const members = new Map();
+
+  ((joined && joined.members) || []).forEach((m) => {
+    members.set(m.client_id, {
+      name: m.username,
+      tag: tagOf(m)
+    });
+  });
+
+  if (!members.size) {
+    members.set(
+      joined.client_id || "me",
+      { name, tag: myTag }
+    );
+  }
 
   function saveMembers() {
-    const names = new Map();
-    ((joined && joined.members) || []).forEach((m) => names.set(String(m.username).toLowerCase(), m.username));
-    names.set(name.toLowerCase(), name);
-    peers.forEach((n) => names.set(n.toLowerCase(), n));
-
     try {
-      sessionStorage.setItem("discordmini:members:" + room.id, JSON.stringify([...names.values()]));
+      sessionStorage.setItem(
+        "discordmini:members:" + room.id,
+
+        JSON.stringify(
+          [...members.entries()].map(([id, m]) => ({
+            name: m.name,
+            tag: m.tag,
+            me: id === joined.client_id
+          }))
+        )
+      );
     } catch (_) {}
   }
 
   function updateCounts() {
-    const members = room.n + 1 + peers.size;
-    const total = ROOMS.reduce((s, r) => s + r.n, 0) + 1 + peers.size;
-    $("#rMembers").textContent = formatNumber(members);
-    $("#totalOnline").textContent = formatNumber(total);
+    const n = members.size;
+
+    $("#rMembers").textContent = formatNumber(n);
+    $("#totalOnline").textContent = formatNumber(n);
+
     saveMembers();
+
+    if (infoModal.classList.contains("open")) {
+      renderInfoModal();
+    }
   }
 
   fillThumb($("#rThumb"), room);
   $("#rName").textContent = room.name;
+
   updateCounts();
 
-  /* ---------- Channel (simulasi realtime antar-tab) ---------- */
-  const bc = "BroadcastChannel" in window ? new BroadcastChannel("discordmini:" + room.id) : null;
+  /* ---------- Helper response backend ---------- */
+  const pick = (o, ...keys) => {
+    for (const k of keys) {
+      if (
+        o &&
+        o[k] !== undefined &&
+        o[k] !== null
+      ) {
+        return o[k];
+      }
+    }
+
+    return undefined;
+  };
+
+  // Waktu tanpa zona dianggap UTC
+  const timeOf = (v) => {
+    if (!v) return 0;
+
+    const s = /([zZ]|[+-]\d\d:?\d\d)$/.test(String(v))
+      ? String(v)
+      : v + "Z";
+
+    return Date.parse(s) || 0;
+  };
+
+  /* ---------- WebSocket realtime dari server ---------- */
+  const ws = DiscordApi.socket;
+
+  if (ws) {
+    ws.onmessage = (e) => {
+      let d;
+
+      try {
+        d = JSON.parse(e.data);
+      } catch (_) {
+        return;
+      }
+
+      const p = (d && d.data) || {};
+
+      // Member bergabung
+      if (d.type === "member_joined" && p.username) {
+        members.set(p.client_id, {
+          name: p.username,
+          tag: tagOf(p)
+        });
+
+        addNote(
+          "@" + labelOf(p.username, tagOf(p)) + " joined"
+        );
+
+        updateCounts();
+      }
+
+      // Member keluar
+      else if (d.type === "member_left") {
+        const old = members.get(p.client_id);
+
+        members.delete(p.client_id);
+
+        const who = (old && old.name) || p.username;
+
+        if (who) {
+          addNote(
+            "@" +
+            labelOf(
+              who,
+              old ? old.tag : tagOf(p)
+            ) +
+            " left"
+          );
+        }
+
+        updateCounts();
+      }
+
+      // Pesan baru dari server
+else if (d.type === "new_message" || d.type === "message") {
+  const sid = pick(p, "pesan_id", "message_id", "id");
+  const id = "srv-" + sid;
+  if (stream.querySelector('.msg[data-id="' + CSS.escape(id) + '"]')) return;
+  const htag = shortTag(pick(p, "sender_tag", "tag"));
+  if (htag && htag === myTag) return;
+
+  const uname = String(p.username || "unknown");
+  const text = pick(p, "isi_pesan", "text") || "";
+  const base = {
+    cid: "srv-" + uname + htag, name: uname, tag: htag,
+    ts: timeOf(pick(p, "waktu_pesan", "created_at")) || Date.now()
+  };
+  const files = DiscordApi.fileList(p);
+
+  if (!files.length) addMessage({ ...base, id, text, file: false });
+  else files.forEach((f, i) => addMessage({
+    ...base, id: id + (i ? "-f" + i : ""), text: i === 0 ? text : "", file: true, ...f
+  }));
+}
+
+      // Pesan diedit
+      else if (d.type === "message_edited") {
+        MsgActions.applyEdit(
+          "srv-" + pick(
+            p,
+            "pesan_id",
+            "message_id",
+            "id"
+          ),
+
+          pick(p, "isi_pesan", "text") || "",
+          p.username
+        );
+      }
+
+      // Pesan dihapus
+      else if (d.type === "message_deleted") {
+        MsgActions.applyDelete(
+          [
+            "srv-" + pick(
+              p,
+              "pesan_id",
+              "message_id",
+              "id"
+            )
+          ],
+          null
+        );
+      }
+    };
+
+    ws.onclose = () => {
+      toast(
+        "Connection to the server was lost. Reload to reconnect."
+      );
+    };
+  }
+
+  /* ---------- BroadcastChannel antar-tab ---------- */
+  const bc = "BroadcastChannel" in window
+    ? new BroadcastChannel("discordmini:" + room.id)
+    : null;
 
   function post(d) {
     try {
-      if (bc) bc.postMessage(d);
+      if (bc) {
+        bc.postMessage(d);
+      }
     } catch (_) {
       toast("Message could not be sent to other tabs.");
     }
@@ -259,103 +776,299 @@
   if (bc) {
     bc.onmessage = (e) => {
       const d = e.data;
-      if (!d || typeof d !== "object" || d.cid === CID) return;
-      if (typeof d.name !== "string" || validateUsername(d.name)) return;
 
-      if (d.t === "hi" || d.t === "here") {
-        const isNew = !peers.has(d.cid);
-        peers.set(d.cid, d.name);
+      if (!d || typeof d !== "object" || d.cid === CID) {
+        return;
+      }
 
-        if (isNew) {
-          if (d.t === "hi") {
-            addNote("@" + d.name + " joined");
-            post({ t: "here", cid: CID, name });
-          }
-          updateCounts();
-        }
-      } else if (d.t === "bye") {
-        if (peers.delete(d.cid)) {
-          addNote("@" + d.name + " left");
-          updateCounts();
-        }
-      } else if (d.t === "msg") {
+      if (
+        typeof d.name !== "string" ||
+        validateUsername(d.name)
+      ) {
+        return;
+      }
+
+      if (d.t === "msg") {
+          if (ws && ws.readyState === WebSocket.OPEN) return;
         const hasFile = d.file instanceof Blob;
 
         addMessage({
-          id: typeof d.id === "string" ? d.id : undefined,
+          id: typeof d.id === "string"
+            ? d.id
+            : undefined,
+
           cid: d.cid,
           name: d.name,
           ts: Number(d.ts) || Date.now(),
-          text: typeof d.text === "string" ? d.text.slice(0, 2000) : "",
+
+          text: typeof d.text === "string"
+            ? d.text.slice(0, 2000)
+            : "",
+
           file: hasFile,
+
           fname: String(d.fname || "file").slice(0, 120),
           size: hasFile ? d.file.size : 0,
           mime: String(d.mime || ""),
-          url: hasFile ? URL.createObjectURL(d.file) : ""
+
+          url: hasFile
+            ? URL.createObjectURL(d.file)
+            : ""
         });
-      } else if (d.t === "edit") {
-        if (typeof d.id === "string" && typeof d.text === "string") {
-          MsgActions.applyEdit(d.id, d.text.slice(0, 2000), d.name);
+      }
+
+      else if (d.t === "edit") {
+        if (
+          typeof d.id === "string" &&
+          typeof d.text === "string"
+        ) {
+          MsgActions.applyEdit(
+            d.id,
+            d.text.slice(0, 2000),
+            d.name
+          );
         }
-      } else if (d.t === "del") {
+      }
+
+      else if (d.t === "del") {
         if (Array.isArray(d.ids)) {
-          MsgActions.applyDelete(d.ids.filter((x) => typeof x === "string"), d.name);
+          MsgActions.applyDelete(
+            d.ids.filter(
+              (x) => typeof x === "string"
+            ),
+            d.name
+          );
         }
       }
     };
   }
 
+  /* ---------- ID pesan server ---------- */
+  const serverId = (id) => {
+    const m = /^srv-(\d+)$/.exec(String(id));
+
+    return m ? Number(m[1]) : null;
+  };
+
+  /* ---------- Edit & delete message ---------- */
   MsgActions.init({
     stream,
     chat,
     toast,
-    // TODO backend: PATCH / DELETE /rooms/{room_id}/messages/{id}. Server wajib cek pemilik pesan.
-    onEdit: (id, text) => post({ t: "edit", cid: CID, name, id, text }),
-    onDelete: (ids) => post({ t: "del", cid: CID, name, ids })
+
+    onEdit: async (id, text) => {
+      post({
+        t: "edit",
+        cid: CID,
+        name,
+        id,
+        text
+      });
+
+      const sid = serverId(id);
+
+      if (sid === null) return;
+
+      try {
+        await DiscordApi.editMessage(
+          sid,
+          text,
+          joined.client_token
+        );
+      } catch (e) {
+        toast(
+          DiscordApi.errorMessage(
+            (e && e.code) || "UNKNOWN"
+          )
+        );
+      }
+    },
+
+    onDelete: async (ids) => {
+      post({
+        t: "del",
+        cid: CID,
+        name,
+        ids
+      });
+
+      const sids = ids
+        .map(serverId)
+        .filter((x) => x !== null);
+
+      if (!sids.length) return;
+
+      try {
+        await DiscordApi.deleteMessages(
+          sids,
+          joined.client_token
+        );
+      } catch (e) {
+        toast(
+          DiscordApi.errorMessage(
+            (e && e.code) || "UNKNOWN"
+          )
+        );
+      }
+    }
   });
 
-  /* ---------- Riwayat pesan (dari server / mock) ---------- */
+  /* ---------- Riwayat pesan dari server ---------- */
   stream.append((() => {
     const d = el("div", "divider");
+
     d.append(el("span", null, "Today"));
+
     return d;
   })());
 
   try {
-    const hist = await DiscordApi.getMessages(room.id, joined.client_token, 50);
+    const hist = await DiscordApi.getMessages(
+      room.id,
+      joined.client_token,
+      50
+    );
 
     for (const h of hist.items) {
-      if (h.status_dihapus) {
+
+      // Pesan yang sudah dihapus
+      if (
+        pick(
+          h,
+          "status_dihapus",
+          "is_deleted",
+          "deleted"
+        )
+      ) {
         addNote("This message was deleted");
         continue;
       }
 
-      const mine = String(h.username).trim().toLowerCase() === name.trim().toLowerCase();
+      const id = pick(
+        h,
+        "pesan_id",
+        "message_id",
+        "id"
+      );
 
-      addMessage({
-        id: "srv-" + h.pesan_id,
-        cid: mine ? CID : "srv-" + h.username,
-        name: h.username,
-        ts: new Date(h.waktu_pesan).getTime() || Date.now(),
-        text: h.isi_pesan || "",
-        edited: !!h.waktu_diubah,
-        file: false
-      });
+      const uname = String(
+        pick(
+          h,
+          "username",
+          "sender_username",
+          "pengirim"
+        ) || "unknown"
+      );
+
+      const text =
+        pick(h, "isi_pesan", "text", "content") || "";
+
+      const ts =
+        timeOf(
+          pick(
+            h,
+            "waktu_pesan",
+            "created_at",
+            "waktu_dibuat"
+          )
+        ) || Date.now();
+
+      const edited = pick(
+        h,
+        "waktu_diubah",
+        "edited_at"
+      );
+
+      // Ambil daftar file dalam riwayat
+const files = DiscordApi.fileList(h);
+  
+      const htag = shortTag(
+        pick(h, "sender_tag", "tag")
+      );
+
+      const mine = htag && myTag
+        ? htag === myTag
+        : uname.trim().toLowerCase() ===
+          name.trim().toLowerCase();
+
+      const base = {
+        cid: mine
+          ? CID
+          : "srv-" + uname + htag,
+
+        name: uname,
+        tag: htag,
+        ts,
+        edited: !!edited
+      };
+
+      // Tidak ada teks maupun lampiran
+      if (!text && !files.length) {
+        addNote(
+          "@" + uname + " sent an attachment"
+        );
+
+        continue;
+      }
+
+      // Pesan teks biasa
+      if (!files.length) {
+        addMessage({
+          ...base,
+          id: "srv-" + id,
+          text,
+          file: false
+        });
+      }
+
+      // Pesan yang memiliki lampiran
+      else {
+ 
+files.forEach((f, i) => {
+  addMessage({
+    ...base,
+
+    id:
+      "srv-" +
+      id +
+      (i ? "-f" + i : ""),
+
+    text: i === 0 ? text : "",
+
+    file: true,
+
+    // Gunakan nama properti hasil DiscordApi.fileList()
+    fileId: f.fileId,
+    fname: f.fname || "file",
+    size: f.size || 0,
+    mime: f.mime || ""
+  });
+});
+
+      }
     }
-  } catch (_) {
+
+  } catch (err) {
+    console.error("History failed:", err);
+
     toast("Could not load message history.");
   }
 
-  addNote("You joined as @" + name);
-  post({ t: "hi", cid: CID, name });
+  addNote(
+    "You joined as @" + labelOf(name, myTag)
+  );
+
   toBottom();
 
   /* ---------- Input & lampiran ---------- */
-  let pending = null;
-  let previewUrl = "";
+    /* ---------- Input & lampiran ---------- */
+  let pending = [];
+  let previewUrls = [];
 
   function refresh() {
-    sendBtn.disabled = !(msg.value.trim() || pending);
+    sendBtn.disabled = !(
+      msg.value.trim() || pending.length
+    );
   }
 
   function fit() {
@@ -363,143 +1076,401 @@
     msg.style.height = Math.min(msg.scrollHeight, 120) + "px";
   }
 
+  function clearPreviewUrls() {
+    previewUrls.forEach((url) => URL.revokeObjectURL(url));
+    previewUrls = [];
+  }
+
   function clearPending() {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = "";
-    pending = null;
+    clearPreviewUrls();
+
+    pending = [];
     pendingBox.hidden = true;
+
     $("#pThumb").replaceChildren();
+    $("#pName").textContent = "";
+    $("#pSize").textContent = "";
+
     refresh();
   }
 
-  function setPending(f) {
-    clearPending();
-    pending = f;
-    $("#pName").textContent = f.name;
-    $("#pSize").textContent = fmtSize(f.size);
+  function renderPending() {
+    const thumb = $("#pThumb");
 
-    const t = $("#pThumb");
+    clearPreviewUrls();
+    thumb.replaceChildren();
 
-    if (kindOf(f) === "image") {
-      previewUrl = URL.createObjectURL(f);
-      const img = new Image();
-      img.alt = "";
-      img.src = previewUrl;
-      t.replaceChildren(img);
-    } else {
-      t.innerHTML = ICON_FILE;
-    }
+    thumb.style.display = "flex";
+    thumb.style.flexWrap = "wrap";
+    thumb.style.alignItems = "center";
+    thumb.style.gap = "8px";
 
-    pendingBox.hidden = false;
-    refresh();
-    msg.focus();
-  }
+    pending.forEach((file, index) => {
+      const item = document.createElement("div");
 
-  $("#attach").addEventListener("click", () => fileInput.click());
-  $("#pRemove").addEventListener("click", () => { clearPending(); msg.focus(); });
+      item.style.display = "flex";
+      item.style.alignItems = "center";
+      item.style.gap = "5px";
+      item.style.padding = "5px";
+      item.style.border = "1px solid rgba(120,130,160,.25)";
+      item.style.borderRadius = "9px";
+      item.style.maxWidth = "180px";
 
-  fileInput.addEventListener("change", () => {
-    const f = fileInput.files && fileInput.files[0];
-    fileInput.value = "";
-    if (!f) return;
-    if (f.size > MAX_BYTES) {
-      toast("Maximum file size is 25 MB.");
-      return;
-    }
-    setPending(f);
-  });
+      const preview = document.createElement("span");
 
-  function submit() {
-    const text = msg.value.trim();
-    if (!text && !pending) return;
+      preview.style.width = "36px";
+      preview.style.height = "36px";
+      preview.style.flex = "0 0 36px";
+      preview.style.display = "grid";
+      preview.style.placeItems = "center";
+      preview.style.overflow = "hidden";
 
-    const m = { t: "msg", id: newId(), cid: CID, name, ts: Date.now(), text };
-    if (pending) {
-      m.file = pending;
-      m.fname = pending.name;
-      m.size = pending.size;
-      m.mime = pending.type;
-    }
+      if (kindOf(file) === "image") {
+        const url = URL.createObjectURL(file);
+        previewUrls.push(url);
 
-    post(m);
+        const img = new Image();
+        img.src = url;
+        img.alt = file.name;
+        img.style.width = "36px";
+        img.style.height = "36px";
+        img.style.objectFit = "cover";
+        img.style.borderRadius = "6px";
 
-    addMessage({
-      id: m.id,
-      cid: CID,
-      name,
-      ts: m.ts,
-      text,
-      file: !!pending,
-      fname: m.fname,
-      size: m.size,
-      mime: m.mime,
-      url: pending ? URL.createObjectURL(pending) : ""
+        preview.append(img);
+      } else {
+        preview.innerHTML = ICON_FILE;
+      }
+
+      const info = document.createElement("span");
+
+      info.style.minWidth = "0";
+      info.style.display = "flex";
+      info.style.flexDirection = "column";
+      info.style.overflow = "hidden";
+
+      const filename = document.createElement("b");
+
+      filename.textContent = file.name;
+      filename.style.fontSize = "11px";
+      filename.style.overflow = "hidden";
+      filename.style.textOverflow = "ellipsis";
+      filename.style.whiteSpace = "nowrap";
+
+      const filesize = document.createElement("small");
+
+      filesize.textContent = fmtSize(file.size);
+      filesize.style.fontSize = "10px";
+
+      info.append(filename, filesize);
+
+      const remove = document.createElement("button");
+
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.title = "Remove " + file.name;
+      remove.setAttribute("aria-label", "Remove " + file.name);
+      remove.style.border = "0";
+      remove.style.background = "transparent";
+      remove.style.cursor = "pointer";
+      remove.style.fontSize = "18px";
+      remove.style.padding = "0 4px";
+
+      remove.addEventListener("click", () => {
+        pending.splice(index, 1);
+        renderPending();
+      });
+
+      item.append(preview, info, remove);
+      thumb.append(item);
     });
 
-    msg.value = "";
-    fit();
-    clearPending();
-    toBottom();
+    const totalSize = pending.reduce(
+      (total, file) => total + file.size,
+      0
+    );
+
+    $("#pName").textContent =
+      pending.length + " file(s) selected";
+
+    $("#pSize").textContent = fmtSize(totalSize);
+
+    pendingBox.hidden = pending.length === 0;
+
+    refresh();
   }
 
-  composer.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
-  msg.addEventListener("input", () => { fit(); refresh(); });
+  $("#attach").addEventListener("click", () => {
+    fileInput.click();
+  });
+
+  $("#pRemove").addEventListener("click", () => {
+    clearPending();
+    msg.focus();
+  });
+
+  fileInput.addEventListener("change", () => {
+    const selected = Array.from(fileInput.files || []);
+
+    fileInput.value = "";
+
+    if (!selected.length) return;
+
+    let added = 0;
+
+    selected.forEach((file) => {
+      if (file.size > MAX_BYTES) {
+        toast(file.name + " exceeds the 25 MB limit.");
+        return;
+      }
+
+      const duplicate = pending.some((old) =>
+        old.name === file.name &&
+        old.size === file.size &&
+        old.lastModified === file.lastModified
+      );
+
+      if (duplicate) return;
+
+      pending.push(file);
+      added++;
+    });
+
+    if (added > 0) {
+      renderPending();
+      msg.focus();
+    }
+  });
+
+  /* ---------- Kirim pesan ---------- */
+  let sending = false;
+
+  async function submit() {
+    const text = msg.value.trim();
+
+    if ((!text && pending.length === 0) || sending) {
+      return;
+    }
+
+    sending = true;
+    sendBtn.disabled = true;
+
+    const files = [...pending];
+
+    try {
+      const res = await DiscordApi.sendMessage(
+        room.id,
+        text,
+        files,
+        joined.client_token
+      );
+
+      const sid = pick(
+        res,
+        "pesan_id",
+        "message_id",
+        "id"
+      );
+
+      const id = sid != null
+        ? "srv-" + sid
+        : newId();
+
+      const ts = Date.now();
+
+      // Pesan teks tanpa lampiran
+      if (files.length === 0) {
+        const message = {
+          id,
+          cid: CID,
+          name,
+          tag: myTag,
+          ts,
+          text,
+          file: false
+        };
+
+        post({
+          t: "msg",
+          ...message
+        });
+
+        addMessage(message);
+      }
+
+      // Pesan dengan satu atau banyak lampiran
+      else {
+        files.forEach((file, index) => {
+          const fileId = id + (index ? "-f" + index : "");
+          const fileText = index === 0 ? text : "";
+
+          // Broadcast File asli agar tab lain bisa menerima lampiran
+          post({
+            t: "msg",
+            id: fileId,
+            cid: CID,
+            name,
+            ts,
+            text: fileText,
+            file,
+            fname: file.name,
+            size: file.size,
+            mime: file.type
+          });
+
+          // Render lampiran di chat saat ini
+          addMessage({
+            id: fileId,
+            cid: CID,
+            name,
+            tag: myTag,
+            ts,
+            text: fileText,
+            file: true,
+            fname: file.name,
+            size: file.size,
+            mime: file.type,
+            url: URL.createObjectURL(file)
+          });
+        });
+      }
+
+      msg.value = "";
+
+      fit();
+      clearPending();
+      toBottom();
+
+    } catch (e) {
+      toast(
+        DiscordApi.errorMessage(
+          (e && e.code) || "UNKNOWN"
+        )
+      );
+
+      console.error("Send failed:", e);
+
+    } finally {
+      sending = false;
+      refresh();
+    }
+  }
+
+  composer.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submit();
+  });
+
+  msg.addEventListener("input", () => {
+    fit();
+    refresh();
+  });
 
   msg.addEventListener("keydown", (e) => {
-    // Desktop: Enter kirim, Shift+Enter baris baru. HP: Enter = baris baru (kirim lewat tombol >)
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
+    // Desktop: Enter kirim, Shift+Enter baris baru.
+    // HP: Enter tetap membuat baris baru.
+    if (
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !e.isComposing &&
+      !matchMedia("(pointer: coarse)").matches
+    ) {
       e.preventDefault();
       submit();
     }
   });
 
-  /* ---------- Panggilan suara (Start / Join call) ---------- */
+  /* ---------- Panggilan suara ---------- */
   const callBtn = $("#callBtn");
   const callTime = $("#callTime");
   const callDot = $("#callDot");
   const callModal = $("#callModal");
   const callDialog = callModal.querySelector(".dialog");
+
   let callState = null;
   let callLastFocus = null;
 
   function callCountText(s) {
-    const n = s ? Object.keys(s.members).length : 0;
+    const n = s
+      ? Object.keys(s.members).length
+      : 0;
+
     return " · " + n + " people in the call";
   }
 
   function refreshCall() {
     callState = CallStore.get(room.id);
+
     const live = !!callState;
 
     callBtn.classList.toggle("live", live);
+
     callTime.hidden = !live;
     callDot.hidden = !live;
 
     if (live) {
-      const t = formatDuration(Date.now() - callState.startedAt);
-      callTime.textContent = (matchMedia("(max-width: 520px)").matches ? "" : "In call ") + t;
-      callBtn.setAttribute("aria-label", "Join call, ongoing for " + t);
+      const t = formatDuration(
+        Date.now() - callState.startedAt
+      );
+
+      callTime.textContent =
+        (matchMedia("(max-width: 520px)").matches
+          ? ""
+          : "In call ") + t;
+
+      callBtn.setAttribute(
+        "aria-label",
+        "Join call, ongoing for " + t
+      );
+
       callBtn.title = "Join call";
+
     } else {
-      callBtn.setAttribute("aria-label", "Start voice call");
+      callBtn.setAttribute(
+        "aria-label",
+        "Start voice call"
+      );
+
       callBtn.title = "Voice call";
     }
 
-    if (callModal.classList.contains("open")) fillCallDialog();
+    if (callModal.classList.contains("open")) {
+      fillCallDialog();
+    }
   }
 
   function fillCallDialog() {
     const live = !!callState;
-    $("#cTitle").textContent = live ? "Join call?" : "Start call?";
+
+    $("#cTitle").textContent = live
+      ? "Join call?"
+      : "Start call?";
+
     $("#cDesc").textContent = live
-      ? "A call in " + room.name + " has started" + (callState.hostName ? " by @" + callState.hostName : "") + ". Join as @" + name + "?"
-      : "Start a voice call in " + room.name + " and room members will be notified. Make sure your microphone is ready.";
+      ? "A call in " +
+        room.name +
+        " has started" +
+        (callState.hostName
+          ? " by @" + callState.hostName
+          : "") +
+        ". Join as @" +
+        name +
+        "?"
+
+      : "Start a voice call in " +
+        room.name +
+        " and room members will be notified. Make sure your microphone is ready.";
 
     $("#cLive").hidden = !live;
 
     if (live) {
-      $("#cTime").textContent = formatDuration(Date.now() - callState.startedAt);
-      $("#cCount").textContent = callCountText(callState);
+      $("#cTime").textContent =
+        formatDuration(
+          Date.now() - callState.startedAt
+        );
+
+      $("#cCount").textContent =
+        callCountText(callState);
     }
   }
 
@@ -509,74 +1480,256 @@
 
   function openCall() {
     refreshCall();
+
     callLastFocus = callBtn;
+
     fillCallDialog();
+
     callModal.inert = false;
-    callModal.setAttribute("aria-hidden", "false");
+
+    callModal.setAttribute(
+      "aria-hidden",
+      "false"
+    );
+
     callModal.classList.add("open");
-    document.documentElement.classList.add("modal-open");
+
+    document.documentElement.classList.add(
+      "modal-open"
+    );
+
     setBgInert(true);
-    requestAnimationFrame(() => $("#cYes").focus());
+
+    requestAnimationFrame(() => {
+      $("#cYes").focus();
+    });
   }
 
   function closeCall() {
-    if (!callModal.classList.contains("open")) return;
+    if (!callModal.classList.contains("open")) {
+      return;
+    }
+
     callModal.classList.remove("open");
-    callModal.setAttribute("aria-hidden", "true");
+
+    callModal.setAttribute(
+      "aria-hidden",
+      "true"
+    );
+
     callModal.inert = true;
-    document.documentElement.classList.remove("modal-open");
+
+    document.documentElement.classList.remove(
+      "modal-open"
+    );
+
     setBgInert(false);
+
     callBtn.focus();
   }
 
   callBtn.addEventListener("click", openCall);
 
-  $("#infoBtn").addEventListener("click", () => {
-    location.href = "../pages/roominfo.html?id=" + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
+  /* ---------- Room info popup ---------- */
+  function renderInfoModal() {
+    fillThumb($("#iThumb"), room);
+
+    $("#iTitle").textContent = room.name;
+
+    $("#iDesc").textContent =
+      room.desc || "No description yet.";
+
+    $("#iCount").textContent =
+      formatNumber(members.size);
+
+    const rows = [...members.entries()]
+      .sort((a, b) =>
+        (b[0] === joined.client_id) -
+        (a[0] === joined.client_id)
+      )
+      .map(([id, m]) => {
+        const li = el("li");
+
+        const av = el(
+          "span",
+          "avatar",
+          initials(m.name)
+        );
+
+        const [a1, a2] = PAIRS[
+          hash(m.name) % PAIRS.length
+        ];
+
+        av.style.setProperty("--a1", a1);
+        av.style.setProperty("--a2", a2);
+
+        av.setAttribute(
+          "aria-hidden",
+          "true"
+        );
+
+        li.append(
+          av,
+
+          el(
+            "span",
+            null,
+
+            labelOf(m.name, m.tag) +
+            (id === joined.client_id
+              ? " (You)"
+              : "")
+          )
+        );
+
+        return li;
+      });
+
+    $("#iList").replaceChildren(...rows);
+  }
+
+  function openInfo() {
+    renderInfoModal();
+
+    infoModal.inert = false;
+
+    infoModal.setAttribute(
+      "aria-hidden",
+      "false"
+    );
+
+    infoModal.classList.add("open");
+
+    document.documentElement.classList.add(
+      "modal-open"
+    );
+
+    $(".app").inert = true;
+  }
+
+  function closeInfo() {
+    if (!infoModal.classList.contains("open")) {
+      return;
+    }
+
+    infoModal.classList.remove("open");
+
+    infoModal.setAttribute(
+      "aria-hidden",
+      "true"
+    );
+
+    infoModal.inert = true;
+
+    document.documentElement.classList.remove(
+      "modal-open"
+    );
+
+    $(".app").inert = false;
+
+    $("#infoBtn").focus();
+  }
+
+  $("#infoBtn").addEventListener(
+    "click",
+    openInfo
+  );
+
+  infoModal.addEventListener("click", (e) => {
+    if (
+      e.target === infoModal ||
+      e.target.closest("[data-close]")
+    ) {
+      closeInfo();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeInfo();
+    }
   });
 
   callModal.addEventListener("click", (e) => {
-    if (e.target === callModal || e.target.closest("[data-close]")) closeCall();
+    if (
+      e.target === callModal ||
+      e.target.closest("[data-close]")
+    ) {
+      closeCall();
+    }
   });
 
   $("#cYes").addEventListener("click", () => {
     $("#cYes").disabled = true;
-    location.href = "../pages/call.html?id=" + encodeURIComponent(room.id) + "&u=" + encodeURIComponent(name);
+
+    location.href =
+      "../pages/call.html?id=" +
+      encodeURIComponent(room.id) +
+      "&u=" +
+      encodeURIComponent(name);
   });
 
   document.addEventListener("keydown", (e) => {
-    if (!callModal.classList.contains("open")) return;
+    if (!callModal.classList.contains("open")) {
+      return;
+    }
+
     if (e.key === "Escape") {
       closeCall();
       return;
     }
+
     if (e.key !== "Tab") return;
 
-    const items = [...callDialog.querySelectorAll("button")].filter((n) => !n.disabled);
-    const first = items[0], last = items[items.length - 1];
+    const items = [
+      ...callDialog.querySelectorAll("button")
+    ].filter((n) => !n.disabled);
 
-    if (e.shiftKey && document.activeElement === first) {
+    const first = items[0];
+    const last = items[items.length - 1];
+
+    if (
+      e.shiftKey &&
+      document.activeElement === first
+    ) {
       e.preventDefault();
       last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
+
+    } else if (
+      !e.shiftKey &&
+      document.activeElement === last
+    ) {
       e.preventDefault();
       first.focus();
     }
   });
 
+  /* ---------- Inisialisasi ---------- */
   refreshCall();
+
   setInterval(refreshCall, 1000);
-  window.addEventListener("storage", (e) => { if (e.key === CallStore.key(room.id)) refreshCall(); });
+
+  window.addEventListener("storage", (e) => {
+    if (e.key === CallStore.key(room.id)) {
+      refreshCall();
+    }
+  });
 
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) {
       $("#cYes").disabled = false;
+
       closeCall();
       refreshCall();
     }
   });
 
-  window.addEventListener("pagehide", () => post({ t: "bye", cid: CID, name }));
-  window.addEventListener("resize", () => { if (pinned) toBottom(); });
+  // window.addEventListener("pagehide", () => post({ t: "bye", cid: CID, name }));
+
+  window.addEventListener("resize", () => {
+    if (pinned) toBottom();
+  });
+
   msg.focus({ preventScroll: true });
+
 })();

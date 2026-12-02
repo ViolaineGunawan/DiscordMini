@@ -125,7 +125,7 @@
         </div>
 
         <div class="row">
-          <input id="file" type="file" hidden>
+          <input id="file" type="file" multiple hidden>
           <button type="button" class="icon-btn" id="attach" aria-label="Attach file, photo, or audio" title="Attach file, photo, or audio">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21.440 11.050l-9.190 9.190a6 6 0 0 1-8.490-8.490l9.190-9.190a4 4 0 0 1 5.660 5.660l-9.200 9.190a2 2 0 0 1-2.830-2.830l8.480-8.480"/>
@@ -145,6 +145,19 @@
     </form>
   </div>
 
+    <div id="infoModal" class="modal" aria-hidden="true" inert>
+    <div class="modal-bg" data-close></div>
+    <div class="dialog info-dialog" role="dialog" aria-modal="true" aria-labelledby="iTitle">
+      <div class="thumb" id="iThumb" aria-hidden="true"></div>
+      <h2 id="iTitle"></h2>
+      <p class="dlg-lead" id="iDesc"></p>
+      <p class="live-info"><i class="pulse" aria-hidden="true"></i><b id="iCount">0</b>&nbsp;online</p>
+      <ul class="mlist" id="iList"></ul>
+      <div class="dlg-actions">
+        <button type="button" class="btn-ghost" data-close>Close</button>
+      </div>
+    </div>
+  </div>
   <!-- Popup Start / Join Call -->
   <div id="callModal" class="modal" aria-hidden="true" inert>
     <div class="modal-bg" data-close></div>

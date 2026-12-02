@@ -1,9 +1,8 @@
-
 // dashboard.js
 /* ==========================================================
    Discord Mini — Dashboard Admin
    - Room data: localStorage
-   - Admin chat: BroadcastChannel
+   - Admin chat: Server API + BroadcastChannel sync
    - Message actions: Select / Edit / Delete
    - Room management: description, photo, status, metadata
    - Admin account settings
@@ -38,10 +37,10 @@
   //   return;
   // }
   if (!admin || typeof admin.user !== "string" || !admin.user || !(admin.expiresAt > Date.now())) {
-  try { sessionStorage.removeItem(KEY_ADMIN); } catch (_) {}
-  location.replace("login.html");
-  return;
-}
+    try { sessionStorage.removeItem(KEY_ADMIN); } catch (_) {}
+    location.replace("login.html");
+    return;
+  }
 
   const USERNAME = admin.user;
   let NAME = (typeof admin.name === "string" && admin.name)
@@ -144,21 +143,8 @@
   ];
 
   function ensureMeta(r) {
-    if (!Array.isArray(r.admins) || r.admins.length < 2) {
-      const i = hash(r.id);
-      r.admins = [ADMIN_POOL[i % 8], ADMIN_POOL[(i + 3) % 8]];
-    }
-
-    if (!Array.isArray(r.members)) {
-      const i = hash(r.id + "m");
-      const cnt = 6 + (i % 8);
-      r.members = [];
-
-      for (let k = 0; k < cnt; k++) {
-        r.members.push(MEMBER_POOL[(i + k * 3) % MEMBER_POOL.length]);
-      }
-    }
-
+    r.admins = [NAME];
+    if (!Array.isArray(r.members)) r.members = [];
     if (typeof r.desc !== "string") r.desc = "";
     if (typeof r.active !== "boolean") r.active = true;
     if (!Number.isFinite(r.createdAt)) r.createdAt = 0;
@@ -187,13 +173,235 @@
   const store = new Map();
   const channels = new Map();
 
+  let chatToken = null, chatRoomId = null;
+
+  const serverId = (id) => {
+    const m = /^srv-(\d+)/.exec(String(id));
+    return m ? Number(m[1]) : null;
+  };
+
+  const pick = (o, ...keys) => {
+    for (const k of keys) {
+      if (o && o[k] !== undefined && o[k] !== null) return o[k];
+    }
+    return undefined;
+  };
+
+  // Helper untuk tag ID member
+  const shortTag = (t) => String(t || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 8);
+  const tagOf = (o) => shortTag(o && (o.sender_tag || o.tag || o.client_id));
+  const labelOf = (nm, tag) => (tag ? nm + " - ID:" + tag : nm);
+
+  const timeOf = (v) => {
+    if (!v) return 0;
+    const s = /([zZ]|[+-]\d\d:?\d\d)$/.test(String(v)) ? String(v) : v + "Z";
+    return Date.parse(s) || 0;
+  };
+
+  let chatMembers = new Map();
+
+  function disconnectChat() {
+    if (typeof DiscordApi !== "undefined" && DiscordApi.socket) {
+      try {
+        DiscordApi.socket.send(JSON.stringify({ type: "leave", data: {} }));
+        DiscordApi.socket.close();
+      } catch (_) {}
+      DiscordApi.socket = null;
+    }
+
+    chatToken = null;
+    chatRoomId = null;
+    chatMembers = new Map();
+  }
+
+  // Daftar member asli dari server menggantikan member dummy
+  function syncMembers(r) {
+    const list = [...chatMembers.values()]
+      .filter((m) => m.name.toLowerCase() !== USERNAME.toLowerCase());
+
+    r.members = list.map((m) => m.name);
+    r.memberTags = list.map((m) => m.tag);
+    r.n = list.length;
+
+    if (current() === r) {
+      renderInfo();
+      updateOnline();
+    }
+  }
+
+  // Notifikasi sistem di dalam chat
+  function addNote(text) {
+    const n = el("div", "note");
+    n.append(el("span", null, text));
+    stream.append(n);
+
+    if (pinned) toBottom();
+  }
+
+  /* ---------- WebSocket ---------- */
+  function bindSocket(r) {
+    const ws = DiscordApi.socket;
+    if (!ws) return;
+
+    ws.onmessage = (e) => {
+      let d;
+
+      try {
+        d = JSON.parse(e.data);
+      } catch (_) {
+        return;
+      }
+
+      const p = (d && d.data) || {};
+
+      // Ambil objek room terbaru agar tidak memakai objek lama setelah edit.
+      const room = roomById(chatRoomId) || r;
+
+      console.log("[admin ws]", d);
+
+      if (d.type === "member_joined" && p.username) {
+        const tag = tagOf(p);
+
+        chatMembers.set(p.client_id, {
+          name: p.username,
+          tag
+        });
+
+        syncMembers(room);
+
+        if (
+          currentId === room.id &&
+          p.username.toLowerCase() !== USERNAME.toLowerCase()
+        ) {
+          addNote("@" + labelOf(p.username, tag) + " joined");
+        }
+
+      } else if (d.type === "member_left") {
+        const old = chatMembers.get(p.client_id);
+
+        chatMembers.delete(p.client_id);
+        syncMembers(room);
+
+        const who = (old && old.name) || p.username;
+
+        if (who && currentId === room.id) {
+          addNote(
+            "@" + labelOf(who, old ? old.tag : tagOf(p)) + " left"
+          );
+        }
+
+      } else if (d.type === "new_message" || d.type === "message") {
+  const uname = String(p.username || "unknown");
+  if (uname.toLowerCase() === USERNAME.toLowerCase()) return;
+  const sid = pick(p, "pesan_id", "message_id", "id");
+  const id = "srv-" + sid;
+  if (messagesOf(room).some((x) => x.id === id || x.id.startsWith(id + "-f"))) return;
+
+const text = pick(p, "isi_pesan", "text") || "";
+const tag = tagOf(p);
+
+const base = {
+  cid: "srv-" + uname + tag,
+  name: uname,
+  tag: tag,
+  ts: timeOf(pick(p, "waktu_pesan", "created_at")) || Date.now()
+};
+  const files = DiscordApi.fileList(p);
+  const items = files.length
+    ? files.map((f, i) => ({ ...base, id: id + (i ? "-f" + i : ""), text: i === 0 ? text : "", file: true, ...f }))
+    : [{ ...base, id, text, file: false }];
+
+  items.forEach((m) => {
+    messagesOf(room).push(m);
+    if (currentId === room.id) addMessage(m);
+  });
+} else if (d.type === "message_edited") {
+        const id = "srv-" + pick(p, "pesan_id", "message_id", "id");
+        const text = pick(p, "isi_pesan", "text") || "";
+
+        storeEdit(room.id, id, text, null);
+
+        if (currentId === room.id) {
+          MsgActions.applyEdit(id, text, null);
+        }
+
+      } else if (d.type === "message_deleted") {
+        const id = "srv-" + pick(p, "pesan_id", "message_id", "id");
+
+        storeDelete(room.id, [id], null);
+
+        if (currentId === room.id) {
+          MsgActions.applyDelete([id], null);
+        }
+      }
+    };
+
+    ws.onclose = () => {
+      if (chatRoomId === r.id) {
+        chatToken = null;
+        toast("Connection to the server was lost. Reselect the room to reconnect.");
+      }
+    };
+  }
+
+  let connectPromise = null;
+  let connectingFor = null;
+
+  async function doConnect(r) {
+    disconnectChat();
+
+    try {
+      const joined = await DiscordApi.joinRoom(r.id, USERNAME);
+
+      chatToken = joined.client_token;
+      chatRoomId = r.id;
+
+      chatMembers = new Map((joined.members || []).map((m) => [
+        m.client_id,
+        {
+          name: m.username,
+          tag: tagOf(m)
+        }
+      ]));
+
+      bindSocket(r);
+      return true;
+
+    } catch (e) {
+      toast(DiscordApi.errorMessage((e && e.code) || "UNKNOWN"));
+      return false;
+    }
+  }
+
+  async function connectChat(r) {
+    if (chatRoomId === r.id && chatToken) return true;
+
+    if (connectPromise && connectingFor === r.id) {
+      return connectPromise;
+    }
+
+    connectingFor = r.id;
+
+    connectPromise = doConnect(r).finally(() => {
+      connectPromise = null;
+      connectingFor = null;
+    });
+
+    return connectPromise;
+  }
+
   /* ---------- Header ---------- */
   function updateOnline() {
-    const total = ROOMS.filter((r) => r.active !== false).reduce((s, r) => s + r.n, 0);
+    const total = ROOMS
+      .filter((r) => r.active !== false)
+      .reduce((s, r) => s + r.n, 0);
+
     $("#totalOnline").textContent = formatNumber(total);
   }
 
   $("#logout").addEventListener("click", () => {
+    disconnectChat();
+
     try {
       sessionStorage.removeItem(KEY_ADMIN);
       sessionStorage.removeItem(KEY_PICK);
@@ -228,6 +436,7 @@
 
       b.append(t, dot);
       li.append(b);
+
       return li;
     }));
   }
@@ -240,11 +449,18 @@
   /* ==========================================================
      Panel 2 — Room information
      ========================================================== */
-  function personRow(nm, isAdmin) {
+  function personRow(nm, isAdmin, tag) {
     const li = el("li", "prow");
-    li.append(avatar(nm), el("b", null, nm));
 
-    if (isAdmin) li.append(el("span", "badge", "Admin"));
+    li.append(
+      avatar(nm),
+      el("b", null, labelOf(nm, tag))
+    );
+
+    if (isAdmin) {
+      li.append(el("span", "badge", "Admin"));
+    }
+
     return li;
   }
 
@@ -263,13 +479,21 @@
 
     $("#iDesc").textContent = r.desc || "No description yet.";
     $("#iCount").textContent = r.members.length + " members";
-    $("#adminList").replaceChildren(...r.admins.map((n) => personRow(n, true)));
+
+    $("#adminList").replaceChildren(
+      ...r.admins.map((n) => personRow(n, true))
+    );
+
     $("#memCount").textContent = r.members.length;
 
     $("#memList").replaceChildren(...(
       r.members.length
-        ? r.members.map((n) => personRow(n, false))
-        : [el("li", "none-row", "There are no members in this room yet.")]
+        ? r.members.map((n, i) =>
+            personRow(n, false, (r.memberTags || [])[i])
+          )
+        : [
+            el("li", "none-row", "There are no members in this room yet.")
+          ]
     ));
 
     fillThumb($("#cThumb"), r);
@@ -277,7 +501,7 @@
     $("#cMembers").textContent = r.members.length;
   }
 
-  /* ==========================================================
+    /* ==========================================================
      Panel 3 — Chat
      ========================================================== */
   const chat = $("#chat");
@@ -301,55 +525,171 @@
   const ICON_FILE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 
   const ICON_DL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+function imageDownloadName(m) {
+  const name = String(m.fname || "image").trim() || "image";
 
+  if (/\.[a-z0-9]{2,5}$/i.test(name)) return name;
+
+  const mime = String(m.mime || "").toLowerCase().split(";")[0].trim();
+
+  const extensions = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "image/avif": ".avif",
+    "image/bmp": ".bmp"
+  };
+
+  return name + (extensions[mime] || "");
+}   
+
+  /* ---------- Media node & download lampiran ---------- */
   function mediaNode(m, kind) {
-    if (kind === "image") {
-      const a = el("a", "media-link");
-      a.href = m.url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      a.setAttribute("aria-label", "Open image " + m.fname);
+    // Lampiran dari server
+    if (m.fileId != null) {
+      const token = chatToken;
 
-      const img = new Image();
-      img.alt = m.fname;
-      img.decoding = "async";
-      img.src = m.url;
-      img.addEventListener("load", () => {
-        if (pinned) toBottom();
+     if (kind === "image") {
+  const a = el("a", "media-link");
+  a.download = imageDownloadName(m);
+
+  const img = new Image();
+  img.alt = m.fname || "Image";
+  img.decoding = "async";
+
+  img.addEventListener("load", () => {
+    if (pinned) toBottom();
+  });
+
+  a.append(img);
+
+  DiscordApi.fileBlobUrl(m.fileId, token)
+    .then((u) => {
+      img.src = u;
+      a.href = u;
+    })
+    .catch(() => toast("Could not load image."));
+
+  return a;
+}
+
+      if (kind === "audio") {
+        const w = el("div", "audio");
+        const au = document.createElement("audio");
+
+        au.controls = true;
+        au.preload = "metadata";
+
+        w.append(au, el("p", "fname", m.fname));
+
+        DiscordApi.fileBlobUrl(m.fileId, token)
+          .then((u) => {
+            au.src = u;
+          })
+          .catch(() => toast("Could not load audio."));
+
+        return w;
+      }
+
+      const a = el("a", "filecard");
+      a.href = "#";
+
+      const ico = el("span", "f-ico");
+      ico.innerHTML = ICON_FILE;
+
+      const txt = el("span", "f-text");
+      txt.append(
+        el("b", null, m.fname),
+        el("small", null, m.size ? fmtSize(m.size) : "")
+      );
+
+      const dl = el("span", "f-dl");
+      dl.innerHTML = ICON_DL;
+
+      a.append(ico, txt, dl);
+
+      a.addEventListener("click", async (ev) => {
+        ev.preventDefault();
+
+        try {
+          const u = await DiscordApi.fileBlobUrl(m.fileId, token);
+
+          const t = document.createElement("a");
+          t.href = u;
+          t.download = m.fname;
+
+          document.body.append(t);
+          t.click();
+          t.remove();
+        } catch (e) {
+          toast(
+            DiscordApi.errorMessage((e && e.code) || "UNKNOWN")
+          );
+        }
       });
 
-      a.append(img);
       return a;
     }
 
-    if (kind === "audio") {
-      const w = el("div", "audio");
-      const au = document.createElement("audio");
+    // Lampiran lokal dari Blob / BroadcastChannel
+    if (m.url) {
+     if (kind === "image") {
+  const a = el("a", "media-link");
 
-      au.controls = true;
-      au.preload = "metadata";
-      au.src = m.url;
-      w.append(au, el("p", "fname", m.fname));
-      return w;
+  a.href = m.url;
+  a.download = imageDownloadName(m);
+
+  const img = new Image();
+  img.alt = m.fname || "Image";
+  img.src = m.url;
+  img.decoding = "async";
+
+  img.addEventListener("load", () => {
+    if (pinned) toBottom();
+  });
+
+  a.append(img);
+
+  return a;
+}
+
+      if (kind === "audio") {
+        const w = el("div", "audio");
+        const au = document.createElement("audio");
+
+        au.controls = true;
+        au.preload = "metadata";
+        au.src = m.url;
+
+        w.append(au, el("p", "fname", m.fname || "Audio"));
+        return w;
+      }
+
+      const a = el("a", "filecard");
+      a.href = m.url;
+      a.download = m.fname || "file";
+
+      const ico = el("span", "f-ico");
+      ico.innerHTML = ICON_FILE;
+
+      const txt = el("span", "f-text");
+      txt.append(
+        el("b", null, m.fname || "File"),
+        el("small", null, m.size ? fmtSize(m.size) : "")
+      );
+
+      const dl = el("span", "f-dl");
+      dl.innerHTML = ICON_DL;
+
+      a.append(ico, txt, dl);
+      return a;
     }
 
-    const a = el("a", "filecard");
-    a.href = m.url;
-    a.download = m.fname;
-    a.setAttribute("aria-label", "Download " + m.fname);
-
-    const ico = el("span", "f-ico");
-    ico.innerHTML = ICON_FILE;
-
-    const txt = el("span", "f-text");
-    txt.append(el("b", null, m.fname), el("small", null, fmtSize(m.size)));
-
-    const dl = el("span", "f-dl");
-    dl.innerHTML = ICON_DL;
-
-    a.append(ico, txt, dl);
-    return a;
+    return el("span", "fname", "Attachment unavailable");
   }
+
 
   /* ---------- Message rendering ---------- */
   function addMessage(m) {
@@ -368,7 +708,11 @@
 
     const brow = el("div", "brow");
     brow.append(bubble);
-    col.append(el("p", "who", m.name), brow, el("p", "time", fmtTime(m.ts)));
+col.append(
+  el("p", "who", labelOf(m.name, m.tag)),
+  brow,
+  el("p", "time", fmtTime(m.ts))
+);
     row.append(avatar(m.name), col);
     stream.append(row);
 
@@ -377,52 +721,46 @@
     if (mine || pinned) toBottom();
   }
 
-  /* ---------- Seed messages ---------- */
-  const SEED_TEXT = [
-    "Welcome everyone to this room!",
-    "Hi! Is there anything I can help with today?",
-    "Just joined! Nice to meet you all 👋",
-    "If you have any questions, feel free to ask here.",
-    "Got it, thank you for the information!"
-  ];
-
-  function seedFor(r) {
-    const m = r.members;
-    const out = [];
-
-    const mk = (n, min, t) => {
-      out.push({
-        id: uid(),
-        cid: "seed-" + n,
-        name: n,
-        ts: Date.now() - min * 60000,
-        text: t,
-        file: false
-      });
-    };
-
-    if (m[0]) mk(m[0], 14, SEED_TEXT[0]);
-    if (m[1]) mk(m[1], 11, SEED_TEXT[2]);
-
-    out.push({
-      id: uid(),
-      cid: CID,
-      name: NAME,
-      ts: Date.now() - 8 * 60000,
-      text: "Welcome to " + r.name + "! If you run into any issues, let the admin know here.",
-      file: false
-    });
-
-    if (m[2]) mk(m[2], 5, SEED_TEXT[4]);
-    return out;
-  }
-
+  /* ---------- Server message history ---------- */
   function messagesOf(r) {
-    if (!store.has(r.id)) store.set(r.id, seedFor(r));
+    if (!store.has(r.id)) store.set(r.id, []);
     return store.get(r.id);
   }
 
-  function renderChat() {
+  async function loadHistory(r) {
+    const list = [];
+    const hist = await DiscordApi.getMessages(r.id, chatToken, 50);
+
+    for (const h of hist.items) {
+  if (pick(h, "status_dihapus", "is_deleted", "deleted")) continue;
+  const sid = pick(h, "pesan_id", "message_id", "id");
+  const uname = String(pick(h, "username", "sender_username", "pengirim") || "unknown");
+  const text = pick(h, "isi_pesan", "text", "content") || "";
+  const files = DiscordApi.fileList(h);
+  if (!text && !files.length) continue;
+
+  const tag = tagOf(h);
+
+const base = {
+  cid: uname.toLowerCase() === USERNAME.toLowerCase()
+    ? CID
+    : "srv-" + uname + tag,
+  name: uname,
+  tag: tag,
+  ts: timeOf(pick(h, "waktu_pesan", "created_at")) || Date.now(),
+  edited: !!pick(h, "waktu_diubah", "edited_at")
+};
+
+  if (!files.length) list.push({ ...base, id: "srv-" + sid, text, file: false });
+  else files.forEach((f, i) => list.push({
+    ...base, id: "srv-" + sid + (i ? "-f" + i : ""), text: i === 0 ? text : "", file: true, ...f
+  }));
+}
+
+    store.set(r.id, list);
+  }
+
+  async function renderChat() {
     const r = current();
     if (!r) return;
 
@@ -432,7 +770,36 @@
     d.append(el("span", null, "Today"));
     stream.append(d);
 
+    const ok = await connectChat(r);
+    if (current() !== r) return;
+
+    if (ok) {
+      syncMembers(r);
+
+      try {
+        await loadHistory(r);
+      } catch (_) {
+        toast("Could not load message history.");
+      }
+    }
+
+    if (current() !== r) return;
+
     pinned = true;
+
+    // Tampilkan member yang sudah online ketika admin masuk.
+    if (ok) {
+      const others = [...chatMembers.values()]
+        .filter((m) => m.name.toLowerCase() !== USERNAME.toLowerCase());
+
+      if (others.length) {
+        addNote(
+          "Online now: " +
+          others.map((m) => "@" + labelOf(m.name, m.tag)).join(", ")
+        );
+      }
+    }
+
     for (const m of messagesOf(r)) addMessage(m);
     toBottom();
   }
@@ -441,7 +808,9 @@
      Message edit / delete synchronization
      ========================================================== */
   function storeEdit(roomId, id, text, name) {
-    const m = (store.get(roomId) || []).find((x) => x.id === id && (!name || x.name === name));
+    const m = (store.get(roomId) || []).find(
+      (x) => x.id === id && (!name || x.name === name)
+    );
 
     if (m) {
       m.text = text;
@@ -455,7 +824,9 @@
 
     for (let i = list.length - 1; i >= 0; i--) {
       const m = list[i];
-      if (ids.includes(m.id) && (!name || m.name === name)) list.splice(i, 1);
+      if (ids.includes(m.id) && (!name || m.name === name)) {
+        list.splice(i, 1);
+      }
     }
   }
 
@@ -470,28 +841,57 @@
 
     bc.onmessage = (e) => {
       const d = e.data;
+
       if (!d || typeof d !== "object" || d.cid === CID) return;
       if (typeof d.name !== "string" || validateUsername(d.name)) return;
 
       /* Edit message */
       if (d.t === "edit" && typeof d.id === "string" && typeof d.text === "string") {
         const text = d.text.slice(0, 2000);
+
         storeEdit(r.id, d.id, text, d.name);
-        if (currentId === r.id) MsgActions.applyEdit(d.id, text, d.name);
+
+        if (currentId === r.id) {
+          MsgActions.applyEdit(d.id, text, d.name);
+        }
+
         return;
       }
 
       /* Delete messages */
       if (d.t === "del" && Array.isArray(d.ids)) {
         const ids = d.ids.filter((x) => typeof x === "string");
+
         storeDelete(r.id, ids, d.name);
-        if (currentId === r.id) MsgActions.applyDelete(ids, d.name);
+
+        if (currentId === r.id) {
+          MsgActions.applyDelete(ids, d.name);
+        }
+
         return;
       }
 
       if (d.t !== "msg") return;
 
+      // Server sudah mengirim pesan lewat WebSocket,
+      // jangan terima lagi dari BroadcastChannel.
+      if (
+        chatRoomId === r.id &&
+        DiscordApi.socket &&
+        DiscordApi.socket.readyState === WebSocket.OPEN
+      ) {
+        return;
+      }
+
+      if (
+        typeof d.id === "string" &&
+        messagesOf(r).some((x) => x.id === d.id)
+      ) {
+        return;
+      }
+
       const hasFile = d.file instanceof Blob;
+
       const m = {
         id: typeof d.id === "string" ? d.id : uid(),
         cid: d.cid,
@@ -505,7 +905,10 @@
         url: hasFile ? URL.createObjectURL(d.file) : ""
       };
 
+      if (messagesOf(r).some((x) => x.id === m.id)) return;
+
       messagesOf(r).push(m);
+
       if (currentId === r.id) addMessage(m);
     };
   }
@@ -526,35 +929,57 @@
     chat,
     toast,
 
-    // TODO backend:
-    // PATCH /rooms/{room_id}/messages/{id}
-    // DELETE /rooms/{room_id}/messages/{id}
-
-    onEdit: (id, text) => {
+    onEdit: async (id, text) => {
       const r = current();
       if (!r) return;
 
       storeEdit(r.id, id, text, NAME);
       post(r.id, { t: "edit", cid: CID, name: NAME, id, text });
+
+      const sid = serverId(id);
+      if (sid === null || !chatToken) return;
+
+      try {
+        await DiscordApi.editMessage(sid, text, chatToken);
+      } catch (e) {
+        toast(DiscordApi.errorMessage((e && e.code) || "UNKNOWN"));
+      }
     },
 
-    onDelete: (ids) => {
+    onDelete: async (ids) => {
       const r = current();
       if (!r) return;
 
       storeDelete(r.id, ids, NAME);
       post(r.id, { t: "del", cid: CID, name: NAME, ids });
+
+      const sids = ids.map(serverId).filter((x) => x !== null);
+      if (!sids.length || !chatToken) return;
+
+      try {
+        await DiscordApi.deleteMessages(sids, chatToken);
+      } catch (e) {
+        toast(DiscordApi.errorMessage((e && e.code) || "UNKNOWN"));
+      }
     }
   });
 
   /* ==========================================================
      Input & attachments
      ========================================================== */
-  let pending = null;
-  let previewUrl = "";
+  
+
+  /* ==========================================================
+     Input & attachments — MULTIPLE FILES
+     ========================================================== */
+
+  let pending = [];
+  let previewUrls = [];
 
   function refresh() {
-    sendBtn.disabled = !(msg.value.trim() || pending) || !current();
+    sendBtn.disabled = !(
+      msg.value.trim() || pending.length
+    ) || !current();
   }
 
   function fit() {
@@ -562,41 +987,140 @@
     msg.style.height = Math.min(msg.scrollHeight, 120) + "px";
   }
 
+  function clearPreviewUrls() {
+    previewUrls.forEach((url) => {
+      URL.revokeObjectURL(url);
+    });
+
+    previewUrls = [];
+  }
+
   function clearPending() {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    clearPreviewUrls();
 
-    previewUrl = "";
-    pending = null;
+    pending = [];
+
     pendingBox.hidden = true;
+
     $("#pThumb").replaceChildren();
+    $("#pName").textContent = "";
+    $("#pSize").textContent = "";
+
     refresh();
   }
 
-  function setPending(f) {
-    clearPending();
-    pending = f;
+  function renderPending() {
+    const thumb = $("#pThumb");
 
-    $("#pName").textContent = f.name;
-    $("#pSize").textContent = fmtSize(f.size);
+    clearPreviewUrls();
+    thumb.replaceChildren();
 
-    const t = $("#pThumb");
+    // Tata letak preview beberapa file.
+    thumb.style.display = "flex";
+    thumb.style.flexWrap = "wrap";
+    thumb.style.alignItems = "center";
+    thumb.style.gap = "8px";
 
-    if (kindOf(f) === "image") {
-      previewUrl = URL.createObjectURL(f);
-      const img = new Image();
-      img.alt = "";
-      img.src = previewUrl;
-      t.replaceChildren(img);
-    } else {
-      t.innerHTML = ICON_FILE;
-    }
+    pending.forEach((file, index) => {
+      const item = document.createElement("div");
 
-    pendingBox.hidden = false;
+      item.style.display = "flex";
+      item.style.alignItems = "center";
+      item.style.gap = "5px";
+      item.style.padding = "5px";
+      item.style.border = "1px solid rgba(120,130,160,.25)";
+      item.style.borderRadius = "9px";
+      item.style.maxWidth = "180px";
+
+      const preview = document.createElement("span");
+
+      preview.style.width = "36px";
+      preview.style.height = "36px";
+      preview.style.flex = "0 0 36px";
+      preview.style.display = "grid";
+      preview.style.placeItems = "center";
+      preview.style.overflow = "hidden";
+
+      if (kindOf(file) === "image") {
+        const url = URL.createObjectURL(file);
+        previewUrls.push(url);
+
+        const img = new Image();
+
+        img.src = url;
+        img.alt = file.name;
+        img.style.width = "36px";
+        img.style.height = "36px";
+        img.style.objectFit = "cover";
+        img.style.borderRadius = "6px";
+
+        preview.append(img);
+      } else {
+        preview.innerHTML = ICON_FILE;
+      }
+
+      const info = document.createElement("span");
+
+      info.style.minWidth = "0";
+      info.style.display = "flex";
+      info.style.flexDirection = "column";
+      info.style.overflow = "hidden";
+
+      const filename = document.createElement("b");
+
+      filename.textContent = file.name;
+      filename.style.fontSize = "11px";
+      filename.style.overflow = "hidden";
+      filename.style.textOverflow = "ellipsis";
+      filename.style.whiteSpace = "nowrap";
+
+      const filesize = document.createElement("small");
+
+      filesize.textContent = fmtSize(file.size);
+      filesize.style.fontSize = "10px";
+
+      info.append(filename, filesize);
+
+      const remove = document.createElement("button");
+
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.title = "Remove " + file.name;
+      remove.setAttribute("aria-label", "Remove " + file.name);
+
+      remove.style.border = "0";
+      remove.style.background = "transparent";
+      remove.style.cursor = "pointer";
+      remove.style.fontSize = "18px";
+      remove.style.padding = "0 4px";
+
+      remove.addEventListener("click", () => {
+        pending.splice(index, 1);
+        renderPending();
+      });
+
+      item.append(preview, info, remove);
+      thumb.append(item);
+    });
+
+    const totalSize = pending.reduce(
+      (total, file) => total + file.size,
+      0
+    );
+
+    $("#pName").textContent =
+      pending.length + " file(s) selected";
+
+    $("#pSize").textContent = fmtSize(totalSize);
+
+    pendingBox.hidden = pending.length === 0;
+
     refresh();
-    msg.focus();
   }
 
-  $("#attach").addEventListener("click", () => fileInput.click());
+  $("#attach").addEventListener("click", () => {
+    fileInput.click();
+  });
 
   $("#pRemove").addEventListener("click", () => {
     clearPending();
@@ -604,63 +1128,162 @@
   });
 
   fileInput.addEventListener("change", () => {
-    const f = fileInput.files && fileInput.files[0];
+    const selected = Array.from(fileInput.files || []);
+
+    // Kosongkan agar file yang sama bisa dipilih lagi.
     fileInput.value = "";
 
-    if (!f) return;
+    if (!selected.length) return;
 
-    if (f.size > MAX_BYTES) {
-      toast("Maximum file size is 25 MB.");
+    let added = 0;
+
+    selected.forEach((file) => {
+      if (file.size > MAX_BYTES) {
+        toast(file.name + " exceeds the 25 MB limit.");
+        return;
+      }
+
+      // Jangan masukkan file yang sama dua kali.
+      const duplicate = pending.some((old) =>
+        old.name === file.name &&
+        old.size === file.size &&
+        old.lastModified === file.lastModified
+      );
+
+      if (duplicate) return;
+
+      pending.push(file);
+      added++;
+    });
+
+    if (added > 0) {
+      renderPending();
+      msg.focus();
+    }
+  });
+
+  /* ---------- Kirim pesan ---------- */
+
+  let sendingMsg = false;
+
+  async function submitMsg() {
+    const r = current();
+    const text = msg.value.trim();
+
+    if (
+      !r ||
+      (!text && pending.length === 0) ||
+      sendingMsg
+    ) {
       return;
     }
 
-    setPending(f);
-  });
-
-  function submitMsg() {
-    const r = current();
-    const text = msg.value.trim();
-    if (!r || (!text && !pending)) return;
-
-    const m = {
-      t: "msg",
-      id: uid(),
-      cid: CID,
-      name: NAME,
-      ts: Date.now(),
-      text
-    };
-
-    if (pending) {
-      m.file = pending;
-      m.fname = pending.name;
-      m.size = pending.size;
-      m.mime = pending.type;
+    if (!chatToken) {
+      toast("Not connected to this room yet.");
+      return;
     }
 
-    post(r.id, m);
+    sendingMsg = true;
+    sendBtn.disabled = true;
 
-    const local = {
-      id: m.id,
-      cid: CID,
-      name: NAME,
-      ts: m.ts,
-      text,
-      file: !!pending,
-      fname: m.fname,
-      size: m.size,
-      mime: m.mime,
-      url: pending ? URL.createObjectURL(pending) : ""
-    };
+    // Salin daftar file sebelum request.
+    const files = [...pending];
 
-    messagesOf(r).push(local);
-    addMessage(local);
+    try {
+      // Kirim seluruh file sekaligus dalam satu request.
+      const res = await DiscordApi.sendMessage(
+        r.id,
+        text,
+        files,
+        chatToken
+      );
 
-    msg.value = "";
-    fit();
-    clearPending();
-    toBottom();
+      const sid = pick(
+        res,
+        "pesan_id",
+        "message_id",
+        "id"
+      );
+
+      const id = sid != null
+        ? "srv-" + sid
+        : uid();
+
+      const ts = Date.now();
+
+      // Pesan tanpa lampiran.
+      if (files.length === 0) {
+        const local = {
+          id,
+          cid: CID,
+          name: NAME,
+          ts,
+          text,
+          file: false
+        };
+
+        post(r.id, {
+          t: "msg",
+          ...local
+        });
+
+        messagesOf(r).push(local);
+        addMessage(local);
+      }
+
+      // Pesan dengan beberapa lampiran.
+      else {
+        files.forEach((file, index) => {
+          const fileId = id + (index ? "-f" + index : "");
+
+          const local = {
+            id: fileId,
+            cid: CID,
+            name: NAME,
+            ts,
+
+            // Teks hanya ditampilkan pada lampiran pertama.
+            text: index === 0 ? text : "",
+
+            file: true,
+            fname: file.name,
+            size: file.size,
+            mime: file.type,
+            url: URL.createObjectURL(file)
+          };
+
+          // Sinkronisasi antar-tab.
+          post(r.id, {
+            t: "msg",
+            ...local
+          });
+
+          messagesOf(r).push(local);
+          addMessage(local);
+        });
+      }
+
+      msg.value = "";
+
+      fit();
+      clearPending();
+      toBottom();
+
+    } catch (e) {
+      toast(
+        DiscordApi.errorMessage(
+          (e && e.code) || "UNKNOWN"
+        )
+      );
+
+      console.error("Send failed:", e);
+
+    } finally {
+      sendingMsg = false;
+      refresh();
+    }
   }
+
 
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -673,13 +1296,17 @@
   });
 
   msg.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
+    if (
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !e.isComposing &&
+      !matchMedia("(pointer: coarse)").matches
+    ) {
       e.preventDefault();
       submitMsg();
     }
   });
-
-  /* ==========================================================
+    /* ==========================================================
      Select room
      ========================================================== */
   const dash = $("#dash");
@@ -720,6 +1347,7 @@
     $("#emptyPanel").hidden = !none;
 
     if (none || !roomById(currentId)) {
+      disconnectChat();
       currentId = null;
       dash.classList.toggle("no-pick", !none);
       renderRail();
@@ -852,7 +1480,9 @@
     const pill = $("#rmStatePill");
     pill.className = "status-pill " + (on ? "on" : "off");
     pill.textContent = on ? "Active" : "Inactive";
-    $("#rmStateText").textContent = on ? "Visible to everyone" : "Hidden from the public room list";
+    $("#rmStateText").textContent = on
+      ? "Visible to everyone"
+      : "Hidden from the public room list";
   }
 
   function setRmError(t) {
@@ -1047,6 +1677,7 @@
   //   renderAll();
   //   toast("Room “" + name + "” created");
   // });
+
   /* ---------- API: upload room photo ---------- */
   // photoChange berisi data URL (hasil toThumb), jadi diubah dulu menjadi file
   async function apiUploadPhoto(roomId, dataUrl) {
@@ -1072,7 +1703,8 @@
 
     return res.json();
   }
-    /* ---------- API: update room status ---------- */
+
+  /* ---------- API: update room status ---------- */
   async function apiSetStatus(roomId, aktif) {
     const res = await fetch(API_BASE_URL + "/rooms/" + encodeURIComponent(roomId) + "/status", {
       method: "PATCH",
@@ -1134,6 +1766,7 @@
     if (!res.ok) throw new Error("Photo could not be removed.");
     return res.json();
   }
+
   /* ---------- API: create room ---------- */
   async function apiCreateRoom(nama_room, deskripsi) {
     const res = await fetch(API_BASE_URL + "/rooms/", {
@@ -1180,7 +1813,7 @@
       return;
     }
 
-       /* ---------- Edit existing room (backend) ---------- */
+    /* ---------- Edit existing room (backend) ---------- */
     if (editing) {
       const roomId = editing.id;
       const textChanged = editing.name !== name || (editing.desc || "") !== desc;
@@ -1209,7 +1842,7 @@
           }
         }
 
-                if (statusChanged) {
+        if (statusChanged) {
           try {
             await apiSetStatus(roomId, activeDraft);
           } catch (serr) {
@@ -1217,7 +1850,7 @@
           }
         }
 
-        // await loadRoomsFromApi();
+        // Muat ulang data room dari API.
         await loadRoomsFromApi(admin.token);
         ROOMS.forEach(ensureMeta);
         ROOMS.forEach(openChannel);
@@ -1225,17 +1858,28 @@
         closeModal();
         currentId = roomById(roomId) ? roomId : null;
         renderAll();
-        toast(problems.length ? "Room updated. " + problems.join(". ") : "Room updated");
+
+        toast(
+          problems.length
+            ? "Room updated. " + problems.join(". ")
+            : "Room updated"
+        );
+
       } catch (err) {
-        setRmError(err && err.message ? err.message : "Could not update the room. Please try again.");
+        setRmError(
+          err && err.message
+            ? err.message
+            : "Could not update the room. Please try again."
+        );
+
       } finally {
         saveBtn.disabled = false;
       }
+
       return;
     }
 
     /* ---------- Create new room (backend) ---------- */
-       /* ---------- Create new room (backend) ---------- */
     const saveBtn = $("#rmSave");
     saveBtn.disabled = true;
 
@@ -1244,21 +1888,29 @@
 
       // Foto diunggah terpisah. Kalau gagal, room tetap sudah terbuat.
       let photoFailed = "";
+
       if (photoChange) {
         try {
           await apiUploadPhoto(created.room_id, photoChange);
         } catch (perr) {
-          photoFailed = perr && perr.message ? perr.message : "Photo could not be uploaded.";
+          photoFailed = perr && perr.message
+            ? perr.message
+            : "Photo could not be uploaded.";
         }
       }
+
       if (!activeDraft) {
         try {
           await apiSetStatus(created.room_id, false);
         } catch (serr) {
-          photoFailed = (photoFailed ? photoFailed + " " : "") + (serr && serr.message ? serr.message : "Status could not be saved.");
+          photoFailed =
+            (photoFailed ? photoFailed + " " : "") +
+            (serr && serr.message
+              ? serr.message
+              : "Status could not be saved.");
         }
       }
-      // await loadRoomsFromApi();
+
       await loadRoomsFromApi(admin.token);
       ROOMS.forEach(ensureMeta);
       ROOMS.forEach(openChannel);
@@ -1266,16 +1918,25 @@
       closeModal();
       currentId = String(created.room_id);
       renderAll();
-      toast(photoFailed
-        ? "Room created, but the photo failed: " + photoFailed
-        : "Room “" + name + "” created");
+
+      toast(
+        photoFailed
+          ? "Room created, but the photo failed: " + photoFailed
+          : "Room “" + name + "” created"
+      );
+
     } catch (err) {
-      setRmError(err && err.message ? err.message : "Could not create the room. Please try again.");
+      setRmError(
+        err && err.message
+          ? err.message
+          : "Could not create the room. Please try again."
+      );
+
     } finally {
       saveBtn.disabled = false;
     }
   });
-  
+
   $("#addRoom").addEventListener("click", () => openRoomModal(null));
   $("#emptyAdd").addEventListener("click", () => openRoomModal(null));
 
@@ -1333,6 +1994,7 @@
       await apiDeleteRoom(r.id);
 
       const bc = channels.get(r.id);
+
       if (bc) {
         bc.close();
         channels.delete(r.id);
@@ -1341,29 +2003,35 @@
       (store.get(r.id) || []).forEach((m) => {
         if (m.url && m.file) URL.revokeObjectURL(m.url);
       });
+
       store.delete(r.id);
 
       try {
         sessionStorage.removeItem(KEY_PICK);
       } catch (_) {}
 
-      // await loadRoomsFromApi();
       await loadRoomsFromApi(admin.token);
       ROOMS.forEach(ensureMeta);
 
       closeModal();
       currentId = null;
       renderAll();
+
       toast("Room “" + r.name + "” deleted");
+
     } catch (err) {
       closeModal();
-      toast(err && err.message ? err.message : "Could not delete the room.");
+      toast(
+        err && err.message
+          ? err.message
+          : "Could not delete the room."
+      );
+
     } finally {
       yes.disabled = false;
     }
   });
-
-  /* ==========================================================
+    /* ==========================================================
      Voice call
      ========================================================== */
   const callBtn = $("#callBtn");
@@ -1384,9 +2052,13 @@
 
     if (live) {
       const t = formatDuration(Date.now() - callState.startedAt);
-      callTime.textContent = (matchMedia("(max-width: 520px)").matches ? "" : "In call ") + t;
+
+      callTime.textContent =
+        (matchMedia("(max-width: 520px)").matches ? "" : "In call ") + t;
+
       callBtn.setAttribute("aria-label", "Join call, ongoing for " + t);
       callBtn.title = "Join call";
+
     } else {
       callBtn.setAttribute("aria-label", "Start voice call");
       callBtn.title = "Voice call";
@@ -1400,11 +2072,14 @@
     if (!r) return;
 
     const live = !!callState;
+
     $("#cTitle").textContent = live ? "Join call?" : "Start call?";
 
     $("#cDesc").textContent = live
       ? "A call in " + r.name +
-        (callState.hostName ? " has started by @" + callState.hostName : " has started") +
+        (callState.hostName
+          ? " has started by @" + callState.hostName
+          : " has started") +
         ". Join as @" + NAME + "?"
       : "Start a voice call in " + r.name +
         " and room members will be notified. " +
@@ -1413,13 +2088,17 @@
     $("#cLive").hidden = !live;
 
     if (live) {
-      $("#cTime").textContent = formatDuration(Date.now() - callState.startedAt);
-      $("#cCount").textContent = " · " + Object.keys(callState.members).length + " people in the call";
+      $("#cTime").textContent =
+        formatDuration(Date.now() - callState.startedAt);
+
+      $("#cCount").textContent =
+        " · " + Object.keys(callState.members).length + " people in the call";
     }
   }
 
   callBtn.addEventListener("click", () => {
     if (!current()) return;
+
     refreshCall();
     fillCallDialog();
     openModal(callModal, $("#cYes"));
@@ -1448,7 +2127,10 @@
 
   window.addEventListener("storage", (e) => {
     const r = current();
-    if (r && e.key === CallStore.key(r.id)) refreshCall();
+
+    if (r && e.key === CallStore.key(r.id)) {
+      refreshCall();
+    }
   });
 
   window.addEventListener("pageshow", (e) => {
@@ -1487,26 +2169,40 @@
 
     if (!res.ok) {
       let msg = "";
+
       try {
         const d = await res.json();
-        if (typeof d.detail === "string") msg = d.detail;
-        else if (Array.isArray(d.detail) && d.detail[0] && d.detail[0].msg) msg = d.detail[0].msg;
+
+        if (typeof d.detail === "string") {
+          msg = d.detail;
+        } else if (
+          Array.isArray(d.detail) &&
+          d.detail[0] &&
+          d.detail[0].msg
+        ) {
+          msg = d.detail[0].msg;
+        }
       } catch (_) {}
-      throw new Error(msg || "Could not update your account. Please try again.");
+
+      throw new Error(
+        msg || "Could not update your account. Please try again."
+      );
     }
 
     return res.json();
   }
 
-    /* ---------- Open profile modal ---------- */
+  /* ---------- Open profile modal ---------- */
   $("#profileBtn").addEventListener("click", () => {
     pfUser.value = USERNAME;
     pfName.value = NAME;
     pfNew.value = "";
     pfCur.value = "";
+
     setPfError("");
     openModal(pfModal, pfName);
   });
+
   /* ---------- Save profile ---------- */
   $("#profileForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1542,13 +2238,14 @@
 
     const btn = $("#pfSave");
     btn.disabled = true;
+
     let nameSaved = false;
 
     try {
       if (nameChanged) {
         await adminRequest("/profile/", { nama_admin: n });
-        nameSaved = true;
 
+        nameSaved = true;
         NAME = n;
         admin.name = n;
 
@@ -1573,11 +2270,26 @@
       }
 
       closeModal();
-      toast(np && nameChanged ? "Name and password updated"
-          : np ? "Password updated" : "Name updated");
+
+      toast(
+        np && nameChanged
+          ? "Name and password updated"
+          : np
+            ? "Password updated"
+            : "Name updated"
+      );
+
     } catch (err) {
-      const msg = err && err.message ? err.message : "Could not update your account. Please try again.";
-      setPfError(nameSaved ? "Name saved, but the password was not changed: " + msg : msg);
+      const msg = err && err.message
+        ? err.message
+        : "Could not update your account. Please try again.";
+
+      setPfError(
+        nameSaved
+          ? "Name saved, but the password was not changed: " + msg
+          : msg
+      );
+
     } finally {
       btn.disabled = false;
     }
@@ -1586,34 +2298,55 @@
   /* ==========================================================
      Start
      ========================================================== */
-//   ROOMS.forEach(openChannel);
+  async function loadProfile() {
+    try {
+      const res = await fetch(API_BASE_URL + "/profile/", {
+        headers: {
+          Authorization: "Bearer " + (admin.token || "")
+        }
+      });
 
-//   const wanted = new URLSearchParams(location.search).get("room");
-//   let start = null;
+      if (res.status === 401 || res.status === 403) {
+        try {
+          sessionStorage.removeItem(KEY_ADMIN);
+        } catch (_) {}
 
-//   try {
-//     start = sessionStorage.getItem(KEY_PICK);
-//   } catch (_) {}
+        location.replace("login.html");
+        return;
+      }
 
-//   // No automatic selection of the first room.
-//   currentId = roomById(wanted) ? wanted : roomById(start) ? start : null;
+      if (!res.ok) return;
 
-//   if (wanted) history.replaceState(null, "", location.pathname);
+      const p = await res.json();
+      const n = p.display_name || p.nama_admin;
 
-//   renderAll();
-//   refresh();
-// })();
+      if (n) {
+        NAME = n;
+        admin.name = n;
+
+        try {
+          sessionStorage.setItem(KEY_ADMIN, JSON.stringify(admin));
+        } catch (_) {}
+      }
+
+    } catch (_) {}
+  }
 
   /* ==========================================================
      Start
      ========================================================== */
   (async () => {
+    await loadProfile();
+
     try {
-      // await loadRoomsFromApi();
       await loadRoomsFromApi(admin.token);
+
     } catch (err) {
       console.error("Failed to load rooms:", err);
-      toast("Could not load rooms from the server. Showing saved data.");
+
+      toast(
+        "Could not load rooms from the server. Showing saved data."
+      );
     }
 
     ROOMS.forEach(ensureMeta);
@@ -1627,11 +2360,18 @@
     } catch (_) {}
 
     // No automatic selection of the first room.
-    currentId = roomById(wanted) ? wanted : roomById(start) ? start : null;
+    currentId = roomById(wanted)
+      ? wanted
+      : roomById(start)
+        ? start
+        : null;
 
-    if (wanted) history.replaceState(null, "", location.pathname);
+    if (wanted) {
+      history.replaceState(null, "", location.pathname);
+    }
 
     renderAll();
     refresh();
   })();
+
 })();

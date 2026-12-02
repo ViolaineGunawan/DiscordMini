@@ -1,3 +1,4 @@
+
 // api.js
 /* ==========================================================
    Discord Mini — API Communication
@@ -69,24 +70,119 @@ const DiscordApi = (() => {
        HTTP HELPER
        ====================================================== */
 
-    async request(path, options = {}) {
-      const res = await fetch(API_BASE_URL + path, options);
-      let data = {};
+   async request(path, options = {}) {
+  const res = await fetch(API_BASE_URL + path, options);
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
 
-      try {
-        data = await res.json();
-      } catch (_) {}
+  if (!res.ok) {
+    let msg = data.message || MESSAGES.UNKNOWN;
+    if (typeof data.detail === "string") msg = data.detail;
+    else if (Array.isArray(data.detail) && data.detail[0] && data.detail[0].msg) msg = data.detail[0].msg;
 
-      if (!res.ok) {
-        const error = new Error(data.message || data.detail || MESSAGES.UNKNOWN);
-        error.status = res.status;
-        error.code = data.code || "UNKNOWN";
-        throw error;
+    const error = new Error(msg);
+    error.status = res.status;
+    error.code = data.code || (data.detail && data.detail.code) || "UNKNOWN";
+    throw error;
+  }
+  return data;
+},
+
+/* GET /messages/files/{file_id}/download (butuh header, jadi tidak bisa lewat <a href>) */
+async downloadFile(fileId, token) {
+  if (isMock()) return new Blob(["mock file"], { type: "text/plain" });
+
+  const res = await fetch(
+    API_BASE_URL + "/messages/files/" + encodeURIComponent(fileId) + "/download",
+    { headers: { "X-Client-Token": token } }
+  );
+  if (!res.ok) {
+    const e = new Error(MESSAGES.UNKNOWN);
+    e.status = res.status;
+    e.code = res.status === 401 || res.status === 403 ? "INVALID_CLIENT_TOKEN" : "UNKNOWN";
+    throw e;
+  }
+  return await res.blob();
+},
+_blobCache: new Map(),
+
+async fileBlobUrl(fileId, token, mime = "") {
+  const k = String(fileId);
+
+  if (api._blobCache.has(k)) {
+    return api._blobCache.get(k);
+  }
+
+  const downloadedBlob = await api.downloadFile(fileId, token);
+
+  // Gunakan MIME dari metadata pesan agar preview media dikenali browser.
+  const blob = mime
+    ? new Blob([downloadedBlob], { type: mime })
+    : downloadedBlob;
+
+  const url = URL.createObjectURL(blob);
+  api._blobCache.set(k, url);
+
+  return url;
+},
+
+fileList(h) {
+  const files = Array.isArray(h && h.files) ? h.files : [];
+
+  const pick = (o, ...keys) => {
+    for (const k of keys) {
+      if (o && o[k] != null && o[k] !== "") {
+        return o[k];
       }
+    }
+    return undefined;
+  };
 
-      return data;
-    },
+  return files.map((f) => {
+    const fname = String(
+      pick(f, "nama_file", "filename", "file_name", "nama", "name") || "file"
+    );
 
+    const mime = String(
+      pick(
+        f,
+        "tipe_file",
+        "mime_type",
+        "content_type",
+        "mime",
+        "file_type",
+        "mimeType",
+        "type"
+      ) || ""
+    ).toLowerCase();
+
+    const extension = fname.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] || "";
+
+    const mimeByExtension = {
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".gif": "image/gif",
+      ".webp": "image/webp",
+      ".avif": "image/avif",
+      ".bmp": "image/bmp",
+      ".mp3": "audio/mpeg",
+      ".wav": "audio/wav",
+      ".ogg": "audio/ogg",
+      ".m4a": "audio/mp4",
+      ".opus": "audio/opus"
+    };
+
+    return {
+      fileId: pick(f, "file_id", "id"),
+      fname,
+      size: Number(
+        pick(f, "ukuran_file", "size", "file_size")
+      ) || 0,
+      mime: mime || mimeByExtension[extension] || ""
+    };
+  }).filter((f) => f.fileId != null);
+},
     /* ======================================================
        JOIN ROOM
        ====================================================== */
@@ -207,7 +303,7 @@ const DiscordApi = (() => {
 
     /* ======================================================
        MESSAGE HISTORY
-       GET /rooms/{room_id}/messages
+       GET /messages/{room_id}
        ====================================================== */
 
     async getMessages(roomId, token, limit = 50) {
@@ -264,14 +360,66 @@ const DiscordApi = (() => {
         };
       }
 
-      return api.request(
-        "/rooms/" + encodeURIComponent(roomId) + "/messages?limit=" + encodeURIComponent(limit),
+      const data = await api.request(
+        "/messages/" + encodeURIComponent(roomId) + "?limit=" + encodeURIComponent(limit),
         {
           method: "GET",
           headers: { "X-Client-Token": token },
         }
       );
+
+      // Backend bisa mengirim array langsung atau dibungkus objek
+      const items = Array.isArray(data)
+        ? data
+        : (data && (data.items || data.messages || data.data)) || [];
+
+      return {
+        items,
+        has_more: !!(data && data.has_more),
+        next_before_id: (data && data.next_before_id) || null,
+      };
     },
+    /* ======================================================
+       SEND MESSAGE
+       POST /messages/{room_id}/send  (multipart/form-data)
+       ====================================================== */
+
+   
+async sendMessage(roomId, text, files, token) {
+  if (isMock()) {
+    await new Promise((r) => setTimeout(r, 150));
+    return { success: true };
+  }
+
+  const form = new FormData();
+
+  if (text) {
+    form.append("text", text);
+  }
+
+  // Tetap mendukung pemanggilan dengan satu File.
+  const fileList = Array.isArray(files)
+    ? files
+    : files
+      ? [files]
+      : [];
+
+  // Semua file dikirim dalam SATU request.
+  fileList.forEach((file) => {
+    form.append("files", file, file.name);
+  });
+
+  return api.request(
+    "/messages/" + encodeURIComponent(roomId) + "/send",
+    {
+      method: "POST",
+      headers: {
+        "X-Client-Token": token
+      },
+      body: form
+    }
+  );
+},
 
     /* ======================================================
        EDIT MESSAGE
@@ -280,30 +428,19 @@ const DiscordApi = (() => {
        Server must verify message ownership.
        ====================================================== */
 
-    async editMessage(roomId, messageId, text, token) {
-      if (isMock()) {
-        await new Promise((r) => setTimeout(r, 200));
+   async editMessage(messageId, text, token) {
+  if (isMock()) {
+    await new Promise((r) => setTimeout(r, 200));
+    return { success: true, pesan_id: messageId, isi_pesan: text };
+  }
+  return api.request("/messages/" + encodeURIComponent(messageId), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-Client-Token": token },
+    body: JSON.stringify({ text }),
+  });
+},
 
-        return {
-          success: true,
-          pesan_id: messageId,
-          isi_pesan: text,
-          waktu_diubah: new Date().toISOString(),
-        };
-      }
 
-      return api.request(
-        "/rooms/" + encodeURIComponent(roomId) + "/messages/" + encodeURIComponent(messageId),
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Client-Token": token,
-          },
-          body: JSON.stringify({ isi_pesan: text }),
-        }
-      );
-    },
 
     /* ======================================================
        DELETE MESSAGE
@@ -311,87 +448,28 @@ const DiscordApi = (() => {
 
        Server must verify message ownership.
        ====================================================== */
+async deleteMessage(messageId, token) {
+  if (isMock()) {
+    await new Promise((r) => setTimeout(r, 200));
+    return { success: true, pesan_id: messageId };
+  }
+  return api.request("/messages/" + encodeURIComponent(messageId), {
+    method: "DELETE",
+    headers: { "X-Client-Token": token },
+  });
+},
 
-    async deleteMessage(roomId, messageId, token) {
-      if (isMock()) {
-        await new Promise((r) => setTimeout(r, 200));
 
-        return {
-          success: true,
-          pesan_id: messageId,
-        };
-      }
-
-      return api.request(
-        "/rooms/" + encodeURIComponent(roomId) + "/messages/" + encodeURIComponent(messageId),
-        {
-          method: "DELETE",
-          headers: { "X-Client-Token": token },
-        }
-      );
-    },
 
     /* ======================================================
        DELETE MULTIPLE MESSAGES
        ====================================================== */
-
-    async deleteMessages(roomId, messageIds, token) {
-      const results = [];
-
-      for (const id of messageIds) {
-        results.push(await api.deleteMessage(roomId, id, token));
-      }
-
-      return results;
-    },
-
-    /* ======================================================
-       ADMIN PROFILE
-       PATCH /auth/me
-
-       Update username and/or password.
-       Requires current password.
-       ====================================================== */
-
-    async updateProfile(body, adminToken) {
-      if (isMock()) {
-        await new Promise((r) => setTimeout(r, 500));
-
-        if (body.current_password !== "admin123") {
-          throw new Error("Current password is incorrect.");
-        }
-
-        return {
-          success: true,
-          username: body.username,
-        };
-      }
-
-      try {
-        return await api.request("/auth/me", {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + (adminToken || ""),
-          },
-          body: JSON.stringify({
-            username: body.username,
-            current_password: body.current_password,
-            new_password: body.new_password || null,
-          }),
-        });
-      } catch (err) {
-        if (err.status === 401 || err.status === 403) {
-          throw new Error("Current password is incorrect.");
-        }
-
-        if (err.status === 409) {
-          throw new Error("That username is already taken.");
-        }
-
-        throw new Error("Could not update your account. Please try again.");
-      }
-    },
+async deleteMessages(messageIds, token) {
+  const results = [];
+  for (const id of messageIds) results.push(await api.deleteMessage(id, token));
+  return results;
+},
+  
 
     /* ======================================================
        ERROR MESSAGES
