@@ -603,13 +603,66 @@ let mime = String(
     } catch (_) {}
   }
 
+/* ---------- Global & Room Online Counts ---------- */
+
+let refreshingGlobalOnline = false;
+
+async function refreshGlobalOnlineCount() {
+  if (
+    refreshingGlobalOnline ||
+    document.visibilityState === "hidden"
+  ) {
+    return;
+  }
+
+  refreshingGlobalOnline = true;
+
+  try {
+    // Ambil jumlah online terbaru dari API.
+    await loadRoomsFromApi();
+
+    let total = 0;
+
+    for (const r of ROOMS) {
+      if (r.active === false) continue;
+
+      // Room yang sedang dibuka menggunakan data
+      // anggota realtime dari WebSocket.
+      const count = String(r.id) === String(room.id)
+        ? members.size
+        : Number(r.n) || 0;
+
+      total += Math.max(0, count);
+    }
+
+    // Update total online pada header Discord Mini.
+    const totalEl = $("#totalOnline");
+
+    if (totalEl) {
+      totalEl.textContent = formatNumber(total);
+    }
+
+  } catch (err) {
+    console.warn(
+      "Global online count refresh failed:",
+      err
+    );
+
+  } finally {
+    refreshingGlobalOnline = false;
+  }
+}
+
 function updateCounts() {
   const roomCount = members.size;
 
-  // Navbar bawah: jumlah anggota room ini
+  // Jumlah anggota room saat ini.
   $("#rMembers").textContent = formatNumber(roomCount);
 
   saveMembers();
+
+  // Perbarui total online global.
+  refreshGlobalOnlineCount();
 
   if (infoModal.classList.contains("open")) {
     renderInfoModal();
@@ -620,6 +673,19 @@ function updateCounts() {
   $("#rName").textContent = room.name;
 
   updateCounts();
+  /* ---------- Global online auto refresh ---------- */
+
+// Refresh setiap 3 detik.
+const globalOnlineTimer = setInterval(() => {
+  refreshGlobalOnlineCount();
+}, 3000);
+
+// Refresh ketika tab kembali aktif.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    refreshGlobalOnlineCount();
+  }
+});
 
   /* ---------- Helper response backend ---------- */
   const pick = (o, ...keys) => {
@@ -832,11 +898,8 @@ let callUiReady = false;
             }
           : null;
 
-        if (callUiReady) {
-          refreshCall();
-        }
-      }    };
-  }
+        if (callUiReady) refreshCall();
+      }
 
       // Panggilan dimulai
       else if (d.type === "call_started") {
@@ -847,9 +910,7 @@ let callUiReady = false;
             : []
         };
 
-        if (callUiReady) {
-          refreshCall();
-        }
+        if (callUiReady) refreshCall();
       }
 
       // Peserta bergabung ke panggilan
@@ -866,9 +927,7 @@ let callUiReady = false;
             callState.participants.push(id);
           }
 
-          if (callUiReady) {
-            refreshCall();
-          }
+          if (callUiReady) refreshCall();
         }
       }
 
@@ -885,9 +944,7 @@ let callUiReady = false;
             return String(participantId) !== String(id);
           });
 
-          if (callUiReady) {
-            refreshCall();
-          }
+          if (callUiReady) refreshCall();
         }
       }
 
@@ -895,10 +952,10 @@ let callUiReady = false;
       else if (d.type === "call_ended") {
         callState = null;
 
-        if (callUiReady) {
-          refreshCall();
-        }
+        if (callUiReady) refreshCall();
       }
+    };
+  }
 
   /* ---------- BroadcastChannel antar-tab ---------- */
   const bc = "BroadcastChannel" in window
@@ -1656,6 +1713,12 @@ callBtn.addEventListener("click", openCall);
 
 callUiReady = true;
 refreshCall();
+// Meminta status panggilan saat halaman room dibuka.
+if (ws && ws.readyState === WebSocket.OPEN) {
+  ws.send(JSON.stringify({
+    type: "call_get"
+  }));
+}
   /* ---------- Room info popup ---------- */
   function renderInfoModal() {
     fillThumb($("#iThumb"), room);

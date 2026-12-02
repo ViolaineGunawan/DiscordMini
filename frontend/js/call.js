@@ -1,4 +1,4 @@
-
+// call.js
 /* ==========================================================
    Discord Mini — Real Group Voice Call
    - WebSocket signaling
@@ -37,6 +37,7 @@
   const params = new URLSearchParams(location.search);
   const roomId = Number(params.get("id"));
   const action = params.get("action");
+
   const room = typeof getRoom === "function"
     ? getRoom(params.get("id"))
     : null;
@@ -89,7 +90,8 @@
   const peerConnections = new Map();
   const pendingCandidates = new Map();
   const remoteAudioElements = new Map();
-
+const remoteAudioAnalyzers = new Map();
+let remoteAnimationFrame = null;
   const STUN_SERVERS = {
     iceServers: [
       { urls: "stun:stun.l.google.com:19302" }
@@ -116,6 +118,7 @@
     el.toast.classList.add("show");
 
     clearTimeout(showToast.timeout);
+
     showToast.timeout = setTimeout(() => {
       el.toast.classList.remove("show");
     }, 2500);
@@ -159,16 +162,23 @@
 
   function updateTimer() {
     if (!startedAt || !el.timerText) return;
-    el.timerText.textContent = formatDuration(Date.now() - startedAt);
+
+    el.timerText.textContent = formatDuration(
+      Date.now() - startedAt
+    );
   }
 
   function startTimer(timestamp) {
     const parsed = parseTimestamp(timestamp);
+    console.log("Timer timestamp:", timestamp);
+console.log("Timer selisih:", Date.now() - parsed);
     if (!parsed) return;
 
     startedAt = parsed;
+
     clearInterval(timerInterval);
     updateTimer();
+
     timerInterval = setInterval(updateTimer, 500);
   }
 
@@ -192,8 +202,14 @@
     }
 
     if (el.bigName) el.bigName.textContent = username;
-    if (el.bigAv) el.bigAv.textContent = username.charAt(0).toUpperCase();
-    if (el.meStatus) el.meStatus.textContent = "Connecting...";
+
+    if (el.bigAv) {
+      el.bigAv.textContent = username.charAt(0).toUpperCase();
+    }
+
+    if (el.meStatus) {
+      el.meStatus.textContent = "Connecting...";
+    }
   }
 
   function updateCallButtons() {
@@ -205,10 +221,21 @@
   function updateParticipantCount() {
     const count = participants.size;
 
-    if (el.inCount2) el.inCount2.textContent = count;
-    if (el.rMembers) el.rMembers.textContent = count + " in call";
-    if (el.totalOnline) el.totalOnline.textContent = count;
-    if (el.callingCount2) el.callingCount2.textContent = "0";
+    if (el.inCount2) {
+      el.inCount2.textContent = count;
+    }
+
+    if (el.rMembers) {
+      el.rMembers.textContent = count + " in call";
+    }
+
+    if (el.totalOnline) {
+      el.totalOnline.textContent = count;
+    }
+
+    if (el.callingCount2) {
+      el.callingCount2.textContent = "0";
+    }
   }
 
   function updateLocalStatus() {
@@ -223,55 +250,130 @@
     }
   }
 
-  function renderParticipants() {
-    if (!el.inList) return;
+  /* ==========================================================
+     PARTICIPANT RENDERING
+     Menggunakan class dari call.css:
+     .urow, .avatar, .uinfo, .eq, .mic-off, .empty-row
+     ========================================================== */
 
-    el.inList.innerHTML = Array.from(participants.values()).map((person) => {
+  function renderParticipants() {
+  if (!el.inList) return;
+
+  const memberList = Array.from(participants.values());
+
+  if (memberList.length === 0) {
+    el.inList.innerHTML = `
+      <li class="empty-row">
+        No participants in this call yet.
+      </li>
+    `;
+  } else {
+    el.inList.innerHTML = memberList.map((person) => {
       const personName = String(person.username || "Guest");
       const name = escapeHTML(personName);
-      const initial = escapeHTML(personName.charAt(0).toUpperCase());
-      const self = String(person.client_id) === String(clientId);
+
+      const initial = escapeHTML(
+        personName.charAt(0).toUpperCase()
+      );
+
+      const self =
+        String(person.client_id) === String(clientId);
+
+      const personId = escapeHTML(String(person.client_id));
+
+      // Status mute berlaku untuk semua peserta.
+      const isMuted = Boolean(person.muted);
+
+      const status = isMuted ? "Muted" : "In call";
 
       return `
-        <div class="call-member">
-          <div class="call-member-avatar">${initial}</div>
-          <div class="call-member-info">
-            <span class="call-member-name">${name}${self ? " (You)" : ""}</span>
-            <span class="call-member-status">
-              ${self ? (muted ? "Muted" : "Connected") : "In call"}
-            </span>
+        <li class="urow" data-client-id="${personId}">
+          <div class="avatar">
+            ${initial}
           </div>
-        </div>
+
+          <div class="uinfo">
+            <b>
+              ${name}${self ? " (You)" : ""}
+            </b>
+
+            <small class="${isMuted ? "bad" : ""}">
+              ${status}
+            </small>
+          </div>
+
+          ${
+            isMuted
+              ? `
+                <span class="mic-off" title="Microphone muted">
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                    <path d="M9 9v3a3 3 0 0 0 5.12 2.12"></path>
+                    <path d="M15 9.34V5a3 3 0 0 0-5.94-.6"></path>
+                    <path d="M17 16.95A7 7 0 0 1 5 12v-2"></path>
+                    <path d="M19 10v2a7 7 0 0 1-.13 1.35"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                  </svg>
+                </span>
+              `
+              : `
+                <div class="eq" aria-label="Audio indicator">
+                  <i></i>
+                  <i></i>
+                  <i></i>
+                  <i></i>
+                </div>
+              `
+          }
+        </li>
       `;
     }).join("");
-
-    if (el.callList) {
-      el.callList.innerHTML = `
-        <div class="call-empty">
-          All available participants are shown here.
-        </div>
-      `;
-    }
-
-    updateParticipantCount();
   }
 
-  function addParticipant(id, name) {
-    if (id == null) return;
-
-    participants.set(String(id), {
-      client_id: String(id),
-      username: name || "Guest"
-    });
-
-    renderParticipants();
+  if (el.callList) {
+    el.callList.innerHTML = `
+      <li class="empty-row">
+        All available participants are shown here.
+      </li>
+    `;
   }
+
+  updateParticipantCount();
+}
+
+function addParticipant(id, name, isMuted = false) {
+  if (id == null) return;
+
+  const key = String(id);
+  const existing = participants.get(key);
+
+  participants.set(key, {
+    client_id: key,
+    username: name || existing?.username || "Guest",
+    muted: Boolean(isMuted)
+  });
+
+  renderParticipants();
+}
 
   function removeParticipant(id) {
     if (id == null) return;
 
     participants.delete(String(id));
+
     closePeerConnection(String(id));
+
     renderParticipants();
   }
 
@@ -304,10 +406,15 @@
       });
 
       setupWaveform();
+
     } catch (error) {
       console.error("Microphone error:", error);
+
       micAvailable = false;
-      showToast("Mikrofon tidak tersedia. Kamu tetap bisa mendengarkan.");
+
+      showToast(
+        "Mikrofon tidak tersedia. Kamu tetap bisa mendengarkan."
+      );
     }
 
     updateLocalStatus();
@@ -327,17 +434,22 @@
     }
 
     const bars = Array.from(el.wave.querySelectorAll("i"));
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
 
     if (!AudioContextClass) return;
 
     try {
       audioContext = new AudioContextClass();
+
       analyser = audioContext.createAnalyser();
       analyser.fftSize = 128;
       analyser.smoothingTimeConstant = 0.75;
 
-      waveformSource = audioContext.createMediaStreamSource(localStream);
+      waveformSource =
+        audioContext.createMediaStreamSource(localStream);
+
       waveformSource.connect(analyser);
 
       const data = new Uint8Array(analyser.frequencyBinCount);
@@ -353,28 +465,41 @@
 
         analyser.getByteFrequencyData(data);
 
-        const average = data.reduce((sum, value) => sum + value, 0) /
-          Math.max(1, data.length);
+        const average = data.reduce(
+          (sum, value) => sum + value,
+          0
+        ) / Math.max(1, data.length);
+
         const level = muted ? 0 : average / 255;
 
         bars.forEach((bar, index) => {
           const value = data[index % data.length] / 255;
+
           const height = muted
             ? 0.05
-            : Math.max(0.05, Math.min(1, value * 2.5 + level * 0.25));
+            : Math.max(
+                0.05,
+                Math.min(1, value * 2.5 + level * 0.25)
+              );
 
           bar.style.transform = `scaleY(${height})`;
         });
 
-        if (el.bigAv) {
-          el.bigAv.classList.toggle(
-            "speaking",
-            !muted && level > 0.08
-          );
-        }
+      if (el.bigAv) {
+  el.bigAv.classList.toggle(
+    "speaking",
+    !muted && level > 0.08
+  );
+}
+
+setParticipantSpeaking(
+  clientId,
+  !muted && level > 0.08
+);
       }
 
       draw();
+
     } catch (error) {
       console.error("Waveform initialization failed:", error);
     }
@@ -391,27 +516,140 @@
   }
 
   function toggleMute() {
-    muted = !muted;
+  muted = !muted;
 
-    if (localStream) {
-      localStream.getAudioTracks().forEach((track) => {
-        track.enabled = !muted;
-      });
-    }
-
-    if (el.muteLabel) {
-      el.muteLabel.textContent = muted ? "Unmute" : "Mute";
-    }
-
-    if (el.muteBtn) {
-      el.muteBtn.classList.toggle("muted", muted);
-    }
-
-    resumeAudioContext();
-    updateLocalStatus();
-    renderParticipants();
+  if (localStream) {
+    localStream.getAudioTracks().forEach((track) => {
+      track.enabled = !muted;
+    });
   }
 
+  if (el.muteLabel) {
+    el.muteLabel.textContent = muted ? "Unmute" : "Mute";
+  }
+
+  if (el.muteBtn) {
+    el.muteBtn.classList.toggle("muted", muted);
+  }
+
+  // Update status diri sendiri secara langsung.
+  if (clientId != null && participants.has(String(clientId))) {
+    participants.set(String(clientId), {
+      ...participants.get(String(clientId)),
+      muted
+    });
+  }
+
+  // Kirim perubahan status ke backend.
+  const sent = send("call_mute", {
+    muted
+  });
+
+  if (!sent && callConnected) {
+    showToast("Gagal menyinkronkan status microphone.");
+  }
+
+  resumeAudioContext();
+
+  updateLocalStatus();
+  renderParticipants();
+}
+/* ---------- PARTICIPANT VOICE ACTIVITY ---------- */
+
+function setParticipantSpeaking(id, speaking) {
+  if (id == null || !el.inList) return;
+
+  const rows = el.inList.querySelectorAll(".urow");
+
+  rows.forEach((row) => {
+    if (row.dataset.clientId === String(id)) {
+      row.classList.toggle("talking", speaking);
+    }
+  });
+}
+
+function setupRemoteAudioAnalysis(peerId, stream) {
+  if (!stream) return;
+
+  const AudioContextClass =
+    window.AudioContext || window.webkitAudioContext;
+
+  if (!AudioContextClass) return;
+
+  try {
+    if (!audioContext) {
+      audioContext = new AudioContextClass();
+    }
+
+    const old = remoteAudioAnalyzers.get(String(peerId));
+
+    if (old) {
+      try {
+        old.source.disconnect();
+        old.analyser.disconnect();
+      } catch (_) {}
+
+      remoteAudioAnalyzers.delete(String(peerId));
+    }
+
+    const analyser = audioContext.createAnalyser();
+
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.75;
+
+    const source =
+      audioContext.createMediaStreamSource(stream);
+
+    source.connect(analyser);
+
+    remoteAudioAnalyzers.set(String(peerId), {
+      analyser,
+      source,
+      data: new Uint8Array(analyser.fftSize)
+    });
+
+    monitorRemoteParticipants();
+
+  } catch (error) {
+    console.error("Remote audio analysis error:", error);
+  }
+}
+
+function monitorRemoteParticipants() {
+  if (remoteAnimationFrame) return;
+
+  function monitor() {
+    remoteAnimationFrame = null;
+
+    if (callEnded || leaving) return;
+
+    remoteAudioAnalyzers.forEach((item, peerId) => {
+      const { analyser, data } = item;
+
+      analyser.getByteTimeDomainData(data);
+
+      let sum = 0;
+
+      for (let i = 0; i < data.length; i++) {
+        const normalized = (data[i] - 128) / 128;
+        sum += normalized * normalized;
+      }
+
+      const volume = Math.sqrt(sum / data.length);
+
+      setParticipantSpeaking(
+        peerId,
+        volume > 0.035
+      );
+    });
+
+    if (remoteAudioAnalyzers.size > 0) {
+      remoteAnimationFrame = requestAnimationFrame(monitor);
+    }
+  }
+
+  remoteAnimationFrame = requestAnimationFrame(monitor);
+}
   /* ---------- WEBRTC ---------- */
 
   function createPeerConnection(peerId) {
@@ -431,7 +669,9 @@
         pc.addTrack(track, localStream);
       });
     } else {
-      pc.addTransceiver("audio", { direction: "recvonly" });
+      pc.addTransceiver("audio", {
+        direction: "recvonly"
+      });
     }
 
     pc.onicecandidate = (event) => {
@@ -466,20 +706,25 @@
 
     if (!audio) {
       audio = document.createElement("audio");
+
       audio.autoplay = true;
       audio.playsInline = true;
       audio.dataset.peerId = peerId;
       audio.style.display = "none";
 
       document.body.appendChild(audio);
+
       remoteAudioElements.set(peerId, audio);
     }
 
     audio.srcObject = stream;
-
+setupRemoteAudioAnalysis(peerId, stream);
     audio.play().catch((error) => {
       console.warn("Autoplay blocked:", error);
-      showToast("Klik halaman untuk mengaktifkan audio peserta lain.");
+
+      showToast(
+        "Klik halaman untuk mengaktifkan audio peserta lain."
+      );
     });
   }
 
@@ -491,7 +736,9 @@
     if (pc) {
       pc.ontrack = null;
       pc.onicecandidate = null;
+
       pc.close();
+
       peerConnections.delete(peerId);
     }
 
@@ -503,16 +750,33 @@
       audio.pause();
       audio.srcObject = null;
       audio.remove();
+
       remoteAudioElements.delete(peerId);
     }
+    const remoteAnalyzer =
+  remoteAudioAnalyzers.get(peerId);
+
+if (remoteAnalyzer) {
+  try {
+    remoteAnalyzer.source.disconnect();
+    remoteAnalyzer.analyser.disconnect();
+  } catch (_) {}
+
+  remoteAudioAnalyzers.delete(peerId);
+}
+
+setParticipantSpeaking(peerId, false);
   }
 
   async function flushPendingCandidates(peerId, pc) {
-    const candidates = pendingCandidates.get(String(peerId)) || [];
+    const candidates =
+      pendingCandidates.get(String(peerId)) || [];
 
     for (const candidate of candidates) {
       try {
-        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        await pc.addIceCandidate(
+          new RTCIceCandidate(candidate)
+        );
       } catch (error) {
         console.warn("ICE candidate error:", error);
       }
@@ -524,6 +788,7 @@
   async function createOffer(peerId) {
     try {
       const pc = createPeerConnection(peerId);
+
       const offer = await pc.createOffer();
 
       await pc.setLocalDescription(offer);
@@ -535,8 +800,10 @@
           sdp: pc.localDescription.sdp
         }
       });
+
     } catch (error) {
       console.error("Create offer error:", error);
+
       showToast("Gagal membuat koneksi ke peserta.");
     }
   }
@@ -556,6 +823,7 @@
       await flushPendingCandidates(peerId, pc);
 
       const answer = await pc.createAnswer();
+
       await pc.setLocalDescription(answer);
 
       send("webrtc_answer", {
@@ -565,17 +833,21 @@
           sdp: pc.localDescription.sdp
         }
       });
+
     } catch (error) {
       console.error("Handle offer error:", error);
+
       showToast("Gagal menerima koneksi peserta.");
     }
   }
 
   async function handleAnswer(data) {
     const peerId = data.from_id;
+
     if (peerId == null || !data.answer) return;
 
     const pc = peerConnections.get(String(peerId));
+
     if (!pc) return;
 
     try {
@@ -584,6 +856,7 @@
       );
 
       await flushPendingCandidates(peerId, pc);
+
     } catch (error) {
       console.error("Handle answer error:", error);
     }
@@ -604,11 +877,15 @@
       }
 
       pendingCandidates.get(key).push(candidate);
+
       return;
     }
 
     try {
-      await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      await pc.addIceCandidate(
+        new RTCIceCandidate(candidate)
+      );
+
     } catch (error) {
       console.warn("Add ICE candidate error:", error);
     }
@@ -616,45 +893,52 @@
 
   /* ---------- PARTICIPANTS ---------- */
 
-  function synchronizeParticipants(ids, peers = []) {
-    participants.clear();
+function synchronizeParticipants(ids, peers = []) {
+  participants.clear();
 
-    if (clientId != null) {
-      participants.set(String(clientId), {
-        client_id: String(clientId),
-        username
-      });
-    }
-
-    peers.forEach((peer) => {
-      if (peer && peer.client_id != null) {
-        addParticipant(peer.client_id, peer.username);
-      }
+  if (clientId != null) {
+    participants.set(String(clientId), {
+      client_id: String(clientId),
+      username,
+      muted
     });
+  }
 
-    if (Array.isArray(ids)) {
-      ids.forEach((item) => {
-        const id = typeof item === "object" && item !== null
+  peers.forEach((peer) => {
+    if (peer && peer.client_id != null) {
+      addParticipant(
+        peer.client_id,
+        peer.username,
+        peer.muted
+      );
+    }
+  });
+
+  if (Array.isArray(ids)) {
+    ids.forEach((item) => {
+      const id =
+        typeof item === "object" && item !== null
           ? item.client_id
           : item;
 
-        if (id == null) return;
+      if (id == null) return;
 
+      if (!participants.has(String(id))) {
         const peer = peers.find(
           (p) => String(p.client_id) === String(id)
         );
 
-        if (!participants.has(String(id))) {
-          addParticipant(
-            id,
-            peer ? peer.username : "Participant"
-          );
-        }
-      });
-    }
-
-    renderParticipants();
+        addParticipant(
+          id,
+          peer ? peer.username : "Participant",
+          peer ? peer.muted : false
+        );
+      }
+    });
   }
+
+  renderParticipants();
+}
 
   async function joinExistingCall(data) {
     isHost = String(data.host_id) === String(clientId);
@@ -670,7 +954,6 @@
     updateCallButtons();
     updateLocalStatus();
 
-    // Peserta baru membuat offer ke seluruh peserta yang sudah ada.
     for (const peer of data.peers || []) {
       if (peer.client_id != null) {
         await createOffer(peer.client_id);
@@ -691,6 +974,7 @@
 
     updateCallButtons();
     updateLocalStatus();
+
     showToast("Voice call started.");
   }
 
@@ -711,7 +995,10 @@
         throw new Error("WebSocket tidak tersedia.");
       }
 
-      socket.addEventListener("message", handleSocketMessage);
+      socket.addEventListener(
+        "message",
+        handleSocketMessage
+      );
 
       socket.addEventListener("close", () => {
         if (!leaving && !callEnded) {
@@ -727,9 +1014,12 @@
       });
 
       return true;
+
     } catch (error) {
       console.error("WebSocket connection error:", error);
+
       showToast("Gagal terhubung ke server.");
+
       return false;
     }
   }
@@ -745,8 +1035,14 @@
 
     if (action === "start") {
       if (active) {
-        showToast("Call sudah dimulai oleh anggota lain. Kembali ke room dan pilih Join Call.");
-        setTimeout(() => finishCallPage("Call is already active."), 1200);
+        showToast(
+          "Call sudah dimulai oleh anggota lain. Kembali ke room dan pilih Join Call."
+        );
+
+        setTimeout(() => {
+          finishCallPage("Call is already active.");
+        }, 1200);
+
         return;
       }
 
@@ -761,8 +1057,14 @@
 
     if (action === "join") {
       if (!active) {
-        showToast("Belum ada panggilan aktif di room ini.");
-        setTimeout(() => finishCallPage("No active call found."), 1200);
+        showToast(
+          "Belum ada panggilan aktif di room ini."
+        );
+
+        setTimeout(() => {
+          finishCallPage("No active call found.");
+        }, 1200);
+
         return;
       }
 
@@ -787,20 +1089,20 @@
 
     switch (message.type) {
       case "call_status":
-        // Status hanya diperiksa setelah pengguna memilih Start / Join.
         performRequestedAction(data);
         break;
 
-      case "call_started":
-        if (String(data.host_id) === String(clientId)) {
-          startNewCall(data);
-        }
-        break;
+case "call_started":
+  if (String(data.host_id) === String(clientId)) {
+    startNewCall(data);
+  } else if (!callConnected) {
+    showToast("Voice call started. You can join the call.");
+  }
+  break;
 
       case "call_joined":
         joinExistingCall(data);
         break;
-
       case "call_already_joined":
         isHost = String(data.host_id) === String(clientId);
         callConnected = true;
@@ -815,18 +1117,36 @@
         updateCallButtons();
         updateLocalStatus();
         break;
-
       case "call_participant_joined":
-        addParticipant(data.client_id, data.username);
+        addParticipant(
+          data.client_id,
+          data.username
+        );
         break;
 
       case "call_participant_left":
         removeParticipant(data.client_id);
         break;
+case "call_participant_mute_changed": {
+  const participantId = String(data.client_id);
 
-case "call_left":
-  finishCallPage("You left the call.");
+  const participant = participants.get(participantId);
+
+  if (participant) {
+    participants.set(participantId, {
+      ...participant,
+      muted: Boolean(data.muted)
+    });
+
+    renderParticipants();
+  }
+
   break;
+}
+      case "call_left":
+        finishCallPage("You left the call.");
+        break;
+
       case "call_ended":
         callEnded = true;
 
@@ -851,24 +1171,39 @@ case "call_left":
 
       case "call_error":
         if (data.code === "CALL_ALREADY_ACTIVE") {
-          showToast("Call sudah aktif. Kembali ke room untuk bergabung.");
-          setTimeout(() => finishCallPage("Call is already active."), 1200);
+          showToast(
+            "Call sudah aktif. Kembali ke room untuk bergabung."
+          );
+
+          setTimeout(() => {
+            finishCallPage("Call is already active.");
+          }, 1200);
+
           break;
         }
 
         if (data.code === "CALL_NOT_FOUND") {
-          showToast("Panggilan sudah berakhir atau tidak ditemukan.");
-          setTimeout(() => finishCallPage("Call not found."), 1200);
+          showToast(
+            "Panggilan sudah berakhir atau tidak ditemukan."
+          );
+
+          setTimeout(() => {
+            finishCallPage("Call not found.");
+          }, 1200);
+
           break;
         }
 
-        showToast(data.message || "Call operation failed.");
+        showToast(
+          data.message || "Call operation failed."
+        );
         break;
 
       case "error":
         showToast(data.message || "Server error.");
         break;
     }
+    
   }
 
   /* ---------- CLEANUP / END / LEAVE ---------- */
@@ -882,7 +1217,10 @@ case "call_left":
     }
 
     if (localStream) {
-      localStream.getTracks().forEach((track) => track.stop());
+      localStream.getTracks().forEach((track) => {
+        track.stop();
+      });
+
       localStream = null;
     }
 
@@ -890,6 +1228,7 @@ case "call_left":
       try {
         waveformSource.disconnect();
       } catch (_) {}
+
       waveformSource = null;
     }
 
@@ -908,6 +1247,7 @@ case "call_left":
 
     if (el.wave) {
       el.wave.style.setProperty("--wave-level", "0");
+
       el.wave.querySelectorAll("i").forEach((bar) => {
         bar.style.transform = "scaleY(0.05)";
       });
@@ -916,6 +1256,12 @@ case "call_left":
     if (el.bigAv) {
       el.bigAv.classList.remove("speaking");
     }
+    if (remoteAnimationFrame) {
+  cancelAnimationFrame(remoteAnimationFrame);
+  remoteAnimationFrame = null;
+}
+
+remoteAudioAnalyzers.clear();
   }
 
   function finishCallPage(message) {
@@ -925,6 +1271,7 @@ case "call_left":
     callEnded = true;
 
     cleanup();
+
     showToast(message);
 
     if (socket && socket.readyState === WebSocket.OPEN) {
@@ -943,6 +1290,7 @@ case "call_left":
 
     if (!callConnected) {
       leaving = true;
+
       cleanup();
 
       if (socket && socket.readyState !== WebSocket.CLOSED) {
@@ -950,6 +1298,7 @@ case "call_left":
       }
 
       history.back();
+
       return;
     }
 
@@ -958,14 +1307,17 @@ case "call_left":
       : send("call_leave");
 
     if (!sent) {
-      showToast("Koneksi terputus. Tidak dapat mengirim permintaan.");
+      showToast(
+        "Koneksi terputus. Tidak dapat mengirim permintaan."
+      );
+
       return;
     }
 
     leaving = true;
+
     cleanup();
 
-    // Beri waktu agar server menerima event end / leave.
     setTimeout(() => {
       if (socket && socket.readyState !== WebSocket.CLOSED) {
         socket.close();
@@ -985,12 +1337,17 @@ case "call_left":
   }
 
   if (el.endBtn) {
-    el.endBtn.addEventListener("click", endOrLeaveCall);
+    el.endBtn.addEventListener(
+      "click",
+      endOrLeaveCall
+    );
   }
 
-  document.addEventListener("click", resumeAudioContext, {
-    once: true
-  });
+  document.addEventListener(
+    "click",
+    resumeAudioContext,
+    { once: true }
+  );
 
   /* ---------- PAGE EXIT ---------- */
 
@@ -998,6 +1355,7 @@ case "call_left":
     if (leaving) return;
 
     leaving = true;
+
     cleanup();
 
     if (socket && socket.readyState === WebSocket.OPEN) {
@@ -1020,9 +1378,9 @@ case "call_left":
       return;
     }
 
-    // Jangan otomatis start/join sebelum status diterima.
     requestCallStatus();
   }
 
   initialize();
+
 })();

@@ -200,34 +200,63 @@
 
   let chatMembers = new Map();
 
-  function disconnectChat() {
-    if (typeof DiscordApi !== "undefined" && DiscordApi.socket) {
-      try {
-        DiscordApi.socket.send(JSON.stringify({ type: "leave", data: {} }));
-        DiscordApi.socket.close();
-      } catch (_) {}
+function closeChatSocket() {
+  const ws = DiscordApi.socket;
+
+  if (ws) {
+    try {
+      if (
+        ws.readyState === WebSocket.OPEN ||
+        ws.readyState === WebSocket.CONNECTING
+      ) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: "leave",
+            data: {}
+          }));
+        }
+
+        ws.close(1000, "Switching room");
+      }
+    } catch (e) {
+      console.warn("Error closing chat socket:", e);
+    }
+
+    if (DiscordApi.socket === ws) {
       DiscordApi.socket = null;
     }
-
-    chatToken = null;
-    chatRoomId = null;
-    chatMembers = new Map();
   }
+
+  chatToken = null;
+  chatRoomId = null;
+  chatMembers = new Map();
+}
+
+let connectionVersion = 0;
+let connectQueue = Promise.resolve();
+
+function disconnectChat() {
+  connectionVersion++;
+  closeChatSocket();
+}
 
   // Daftar member asli dari server menggantikan member dummy
-  function syncMembers(r) {
-    const list = [...chatMembers.values()]
-      .filter((m) => m.name.toLowerCase() !== USERNAME.toLowerCase());
+function syncMembers(r) {
+  const list = [...chatMembers.values()]
+    .filter((m) => m.name.toLowerCase() !== USERNAME.toLowerCase());
 
-    r.members = list.map((m) => m.name);
-    r.memberTags = list.map((m) => m.tag);
-    r.n = list.length;
+  // Daftar member tidak memasukkan admin.
+  r.members = list.map((m) => m.name);
+  r.memberTags = list.map((m) => m.tag);
 
-    if (current() === r) {
-      renderInfo();
-      updateOnline();
-    }
+  // Jumlah room tetap menghitung admin.
+  r.n = chatMembers.size;
+
+  if (current() === r) {
+    renderInfo();
+    updateOnline();
   }
+}
 
   // Notifikasi sistem di dalam chat
   function addNote(text) {
@@ -347,48 +376,109 @@ const base = {
   let connectPromise = null;
   let connectingFor = null;
 
-  async function doConnect(r) {
-    disconnectChat();
+async function doConnect(r, version) {
+  // Tutup koneksi room sebelumnya sebelum membuka koneksi baru.
+  closeChatSocket();
 
-    try {
-      const joined = await DiscordApi.joinRoom(r.id, USERNAME);
+  try {
+    const joined = await DiscordApi.joinRoom(r.id, USERNAME);
 
-      chatToken = joined.client_token;
-      chatRoomId = r.id;
+    const ws = joined.socket || DiscordApi.socket;
 
-      chatMembers = new Map((joined.members || []).map((m) => [
+    // Abaikan hasil koneksi yang sudah tidak relevan.
+    // Contohnya admin sudah memilih room lain atau logout.
+    if (
+      version !== connectionVersion ||
+      currentId !== r.id
+    ) {
+      if (ws) {
+        try {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: "leave",
+              data: {}
+            }));
+          }
+
+          ws.close(1000, "Connection no longer needed");
+        } catch (_) {}
+      }
+
+      if (DiscordApi.socket === ws) {
+        DiscordApi.socket = null;
+      }
+
+      return false;
+    }
+
+    chatToken = joined.client_token;
+    chatRoomId = r.id;
+
+    chatMembers = new Map(
+      (joined.members || []).map((m) => [
         m.client_id,
         {
           name: m.username,
           tag: tagOf(m)
         }
-      ]));
+      ])
+    );
 
-      bindSocket(r);
-      return true;
+    bindSocket(r);
 
-    } catch (e) {
-      toast(DiscordApi.errorMessage((e && e.code) || "UNKNOWN"));
-      return false;
+    return true;
+
+  } catch (e) {
+    if (version === connectionVersion) {
+      chatToken = null;
+      chatRoomId = null;
+      chatMembers = new Map();
+
+      toast(
+        DiscordApi.errorMessage((e && e.code) || "UNKNOWN")
+      );
     }
+
+    return false;
+  }
+}
+
+async function connectChat(r) {
+  if (!r) return false;
+
+  // Setiap permintaan pindah room memiliki versi sendiri.
+  const version = ++connectionVersion;
+
+  // Jika sudah terhubung ke room yang sama, tidak perlu
+  // membuat koneksi baru.
+  if (
+    chatRoomId === r.id &&
+    chatToken &&
+    DiscordApi.socket &&
+    DiscordApi.socket.readyState === WebSocket.OPEN
+  ) {
+    return true;
   }
 
-  async function connectChat(r) {
-    if (chatRoomId === r.id && chatToken) return true;
+  // Semua perpindahan room dijalankan secara berurutan.
+  const task = connectQueue
+    .catch(() => false)
+    .then(async () => {
+      // Permintaan lama dilewati jika admin sudah memilih room lain.
+      if (
+        version !== connectionVersion ||
+        currentId !== r.id
+      ) {
+        return false;
+      }
 
-    if (connectPromise && connectingFor === r.id) {
-      return connectPromise;
-    }
-
-    connectingFor = r.id;
-
-    connectPromise = doConnect(r).finally(() => {
-      connectPromise = null;
-      connectingFor = null;
+      return doConnect(r, version);
     });
 
-    return connectPromise;
-  }
+  connectQueue = task;
+
+  return task;
+}
 
   /* ---------- Header ---------- */
   function updateOnline() {
@@ -478,7 +568,7 @@ const base = {
     st.textContent = on ? "Active" : "Inactive";
 
     $("#iDesc").textContent = r.desc || "No description yet.";
-    $("#iCount").textContent = r.members.length + " members";
+    $("#iCount").textContent = r.n + " members";
 
     $("#adminList").replaceChildren(
       ...r.admins.map((n) => personRow(n, true))
@@ -498,7 +588,7 @@ const base = {
 
     fillThumb($("#cThumb"), r);
     $("#cName").textContent = r.name;
-    $("#cMembers").textContent = r.members.length;
+    $("#cMembers").textContent = r.n;
   }
 
     /* ==========================================================
@@ -1599,85 +1689,6 @@ const base = {
 
     return base || "room";
   }
-
-  /* ---------- Save room ---------- */
-  // $("#roomForm").addEventListener("submit", (e) => {
-  //   e.preventDefault();
-
-  //   const name = rmName.value.trim().replace(/\s+/g, " ");
-  //   const desc = rmDesc.value.trim().slice(0, 200);
-
-  //   if (name.length < 2) {
-  //     setRmError("Room name must be at least 2 characters.");
-  //     rmName.focus();
-  //     return;
-  //   }
-
-  //   if (ROOMS.some((r) => r !== editing && r.name.toLowerCase() === name.toLowerCase())) {
-  //     setRmError("This room name is already taken.");
-  //     rmName.focus();
-  //     return;
-  //   }
-
-  //   /* ---------- Edit existing room ---------- */
-  //   if (editing) {
-  //     const changed =
-  //       editing.name !== name ||
-  //       (editing.desc || "") !== desc ||
-  //       photoChange !== undefined ||
-  //       (editing.active !== false) !== activeDraft;
-
-  //     if (!changed) {
-  //       closeModal();
-  //       return;
-  //     }
-
-  //     editing.name = name;
-  //     editing.desc = desc;
-  //     editing.active = activeDraft;
-  //     if (photoChange !== undefined) editing.photo = photoChange;
-
-  //     editing.updatedAt = Date.now();
-  //     editing.updatedBy = NAME;
-
-  //     persist();
-  //     closeModal();
-  //     renderRail();
-  //     renderInfo();
-  //     updateOnline();
-  //     toast("Room updated");
-  //     return;
-  //   }
-
-  //   /* ---------- Create new room ---------- */
-  //   let id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
-
-  //   while (roomById(id)) {
-  //     id = slug(name) + "-" + Math.random().toString(36).slice(2, 6);
-  //   }
-
-  //   ROOMS.push({
-  //     id,
-  //     name,
-  //     desc,
-  //     active: activeDraft,
-  //     n: 0,
-  //     g: GRADS[hash(id) % GRADS.length],
-  //     photo: photoChange || "",
-  //     createdAt: Date.now(),
-  //     updatedAt: 0,
-  //     updatedBy: "",
-  //     admins: [NAME, "moderator"],
-  //     members: []
-  //   });
-
-  //   persist();
-  //   closeModal();
-  //   currentId = id;
-  //   renderAll();
-  //   toast("Room “" + name + "” created");
-  // });
-
   /* ---------- API: upload room photo ---------- */
   // photoChange berisi data URL (hasil toThumb), jadi diubah dulu menjadi file
   async function apiUploadPhoto(roomId, dataUrl) {
