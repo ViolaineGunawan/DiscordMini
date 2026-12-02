@@ -1,15 +1,18 @@
 from pydantic import BaseModel, Field, ConfigDict, computed_field
 from datetime import datetime
 
+
 # Validasi data ketika admin membuat room
 class RoomCreate(BaseModel):
     nama_room: str = Field(min_length=1, max_length=255)
     deskripsi: str | None = None
 
+
 # Validasi data ketika admin mengubah room
 class RoomUpdate(BaseModel):
     nama_room: str | None = Field(default=None, min_length=1, max_length=255)
     deskripsi: str | None = None
+
 
 # Format data room yang dikirim backend ke frontend
 class RoomResponse(BaseModel):
@@ -23,6 +26,9 @@ class RoomResponse(BaseModel):
     status_aktif: bool
     waktu_dibuat: datetime | None
     waktu_diubah: datetime | None
+
+    # Jumlah koneksi WebSocket aktif dalam room
+    jumlah_online: int = 0
 
     # Menghasilkan URL foto khusus atau foto default
     @computed_field
