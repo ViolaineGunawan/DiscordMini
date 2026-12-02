@@ -8,7 +8,8 @@ from app.db.database import Base, engine
 
 # Import seluruh model agar terdaftar di SQLAlchemy
 import app.models
-
+print("========== MAIN.PY TERBARU AKTIF ==========")
+print("MODEL TERDAFTAR:", list(Base.metadata.tables.keys()))
 # API routers
 from app.api.auth import router as auth_router
 from app.api.rooms import router as rooms_router, admin_rooms_router
@@ -47,22 +48,17 @@ def initialize_database():
     print("========== DATABASE INITIALIZATION ==========")
 
     try:
-        print("Database URL:", engine.url.render_as_string(hide_password=True))
-        print("Models terdaftar:", list(Base.metadata.tables.keys()))
-
         Base.metadata.create_all(bind=engine)
-
-        print("TABEL BERHASIL DIPERIKSA / DIBUAT")
 
         with engine.connect() as connection:
             result = connection.exec_driver_sql("SHOW TABLES")
-            print("HASIL SHOW TABLES:", result.fetchall())
+            print("TABEL MYSQL:", result.fetchall())
 
     except Exception as e:
-        print("DATABASE INITIALIZATION ERROR:", repr(e))
+        print("DATABASE ERROR:", repr(e))
         raise
 
-    
+
 # Direktori upload
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MESSAGE_FILE_DIR.mkdir(parents=True, exist_ok=True)
