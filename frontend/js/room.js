@@ -649,8 +649,9 @@ function updateCounts() {
 
  
   /* ---------- WebSocket realtime dari server ---------- */
-  const ws = DiscordApi.socket;
-  let callState = null;
+const ws = DiscordApi.socket;
+let callState = null;
+let callUiReady = false;
 
   if (ws) {
     ws.onmessage = (e) => {
@@ -819,47 +820,85 @@ function updateCounts() {
         );
       }
 
+           
       // Status panggilan
       else if (d.type === "call_status") {
-        callState = p
+        callState = p.host_id != null
           ? {
               hostId: p.host_id,
-              participants: p.participants || []
+              participants: Array.isArray(p.participants)
+                ? p.participants
+                : []
             }
           : null;
 
-  if (callUiReady) {
-  refreshCall();
-}
-      }
+        if (callUiReady) {
+          refreshCall();
+        }
+      }    };
+  }
 
       // Panggilan dimulai
       else if (d.type === "call_started") {
         callState = {
           hostId: p.host_id,
-          participants: p.participants || []
+          participants: Array.isArray(p.participants)
+            ? p.participants
+            : []
         };
 
-if (callUiReady) {
-  refreshCall();
-}
+        if (callUiReady) {
+          refreshCall();
+        }
+      }
+
+      // Peserta bergabung ke panggilan
+      else if (d.type === "call_participant_joined") {
+        if (callState) {
+          const id = pick(p, "client_id", "cid");
+
+          if (
+            id != null &&
+            !callState.participants.some((item) =>
+              String(typeof item === "object" ? item.client_id : item) === String(id)
+            )
+          ) {
+            callState.participants.push(id);
+          }
+
+          if (callUiReady) {
+            refreshCall();
+          }
+        }
+      }
+
+      // Peserta keluar dari panggilan
+      else if (d.type === "call_participant_left") {
+        if (callState) {
+          const id = pick(p, "client_id", "cid");
+
+          callState.participants = callState.participants.filter((item) => {
+            const participantId = typeof item === "object"
+              ? item.client_id
+              : item;
+
+            return String(participantId) !== String(id);
+          });
+
+          if (callUiReady) {
+            refreshCall();
+          }
+        }
       }
 
       // Panggilan berakhir
       else if (d.type === "call_ended") {
         callState = null;
-  if (callUiReady) {
-  refreshCall();
-}
-      }
-    };
 
-    ws.onclose = () => {
-      toast(
-        "Connection to the server was lost. Reload to reconnect."
-      );
-    };
-  }
+        if (callUiReady) {
+          refreshCall();
+        }
+      }
 
   /* ---------- BroadcastChannel antar-tab ---------- */
   const bc = "BroadcastChannel" in window
@@ -1491,10 +1530,15 @@ const callModal = $("#callModal");
 const callDialog = callModal.querySelector(".dialog");
 let callLastFocus = null;
 
+
 function callCountText(s) {
-  const n = s ? s.participants.length : 0;
-  return " · " + n + " people in the call";
+  const participants = s && Array.isArray(s.participants)
+    ? s.participants
+    : [];
+
+  return " · " + participants.length + " people in the call";
 }
+
 
 function getClientName(clientId) {
   const member = members.get(clientId);
@@ -1536,9 +1580,11 @@ function refreshCall() {
 function fillCallDialog() {
   const live = !!callState;
 
+
   const hostName = live
-    ? getClientName(callState.hostId)
+    ? (getClientName(callState.hostId) || "another member")
     : "";
+
 
   $("#cTitle").textContent = live
     ? "Join call?"
@@ -1564,6 +1610,8 @@ function setBgInert(on) {
 }
 
 function openCall() {
+  if (callModal.classList.contains("open")) return;
+
   // Minta status terbaru dari backend.
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({
@@ -1572,6 +1620,11 @@ function openCall() {
   }
 
   callLastFocus = callBtn;
+
+  const yesBtn = $("#cYes");
+  yesBtn.disabled = false;
+  yesBtn.textContent = "Yes";
+
   fillCallDialog();
 
   callModal.inert = false;
@@ -1582,7 +1635,7 @@ function openCall() {
   setBgInert(true);
 
   requestAnimationFrame(() => {
-    $("#cYes").focus();
+    yesBtn.focus();
   });
 }
 
@@ -1600,6 +1653,7 @@ function closeCall() {
 }
 
 callBtn.addEventListener("click", openCall);
+
 callUiReady = true;
 refreshCall();
   /* ---------- Room info popup ---------- */
@@ -1728,15 +1782,36 @@ refreshCall();
     }
   });
 
-  $("#cYes").addEventListener("click", () => {
-    $("#cYes").disabled = true;
+   // Tombol No: tutup popup
+  $("#cNo").addEventListener("click", (e) => {
+    e.preventDefault();
+    closeCall();
+  });
+
+  // Tombol Yes: masuk ke halaman panggilan
+
+  // Tombol Yes: masuk ke halaman panggilan sesuai status terbaru.
+  $("#cYes").addEventListener("click", (e) => {
+    e.preventDefault();
+
+    const yesBtn = $("#cYes");
+
+    if (yesBtn.disabled) return;
+
+    yesBtn.disabled = true;
+    yesBtn.textContent = "Connecting...";
+
+    const action = callState ? "join" : "start";
 
     location.href =
       "../pages/call.html?id=" +
       encodeURIComponent(room.id) +
       "&u=" +
-      encodeURIComponent(name);
+      encodeURIComponent(name) +
+      "&action=" +
+      encodeURIComponent(action);
   });
+
 
   document.addEventListener("keydown", (e) => {
     if (!callModal.classList.contains("open")) {
