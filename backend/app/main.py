@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-
+from app.core.config import DB_HOST, DB_PORT, DB_NAME, DB_USER
 # Database
 from app.db.database import Base, engine
 
@@ -48,6 +48,11 @@ def initialize_database():
     print("========== DATABASE INITIALIZATION ==========")
 
     try:
+        print("========== DB CONFIG CHECK ==========")
+print("DB HOST:", DB_HOST)
+print("DB PORT:", DB_PORT)
+print("DB NAME:", DB_NAME)
+print("DB USER:", DB_USER)
         Base.metadata.create_all(bind=engine)
 
         with engine.connect() as connection:
