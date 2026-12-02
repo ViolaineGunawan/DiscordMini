@@ -44,10 +44,25 @@ app.add_middleware(
 # Membuat seluruh tabel yang belum tersedia
 @app.on_event("startup")
 def initialize_database():
-    Base.metadata.create_all(bind=engine)
-    print("Database berhasil diperiksa dan tabel yang belum ada dibuat.")
+    print("========== DATABASE INITIALIZATION ==========")
 
+    try:
+        print("Database URL:", engine.url.render_as_string(hide_password=True))
+        print("Models terdaftar:", list(Base.metadata.tables.keys()))
 
+        Base.metadata.create_all(bind=engine)
+
+        print("TABEL BERHASIL DIPERIKSA / DIBUAT")
+
+        with engine.connect() as connection:
+            result = connection.exec_driver_sql("SHOW TABLES")
+            print("HASIL SHOW TABLES:", result.fetchall())
+
+    except Exception as e:
+        print("DATABASE INITIALIZATION ERROR:", repr(e))
+        raise
+
+    
 # Direktori upload
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MESSAGE_FILE_DIR.mkdir(parents=True, exist_ok=True)
