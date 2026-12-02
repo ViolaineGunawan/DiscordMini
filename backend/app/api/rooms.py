@@ -13,14 +13,56 @@ from app.websocket.manager import manager
 
 router = APIRouter(prefix="/rooms", tags=["Rooms"])
 
-# Mengambil seluruh room yang masih aktif
+admin_rooms_router = APIRouter(
+    prefix="/admin/rooms",
+    tags=["Admin Rooms"]
+)
+
+# Mengambil seluruh room aktif beserta jumlah anggota online
 @router.get("/", response_model=list[RoomResponse])
-def get_rooms(db: Session = Depends(get_db)):
+async def get_rooms(db: Session = Depends(get_db)):
     rooms = db.query(Room).filter(
         Room.status_aktif == True
     ).order_by(Room.waktu_dibuat.desc()).all()
 
-    return rooms
+    result = []
+
+    for room in rooms:
+        # Mengambil anggota aktif dari WebSocket Manager
+        members = await manager.get_room_members(room.room_id)
+
+        # Mengubah data database menjadi format response
+        room_data = RoomResponse.model_validate(room).model_dump()
+
+        # Memasukkan jumlah koneksi aktif
+        room_data["jumlah_online"] = len(members)
+
+        result.append(room_data)
+
+    return result
+
+# Mengambil seluruh room milik admin beserta jumlah anggota online
+@admin_rooms_router.get("/", response_model=list[RoomResponse])
+async def get_admin_rooms(
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(get_current_admin)
+):
+    rooms = db.query(Room).filter(
+        Room.admin_id == current_admin.admin_id
+    ).order_by(Room.waktu_dibuat.desc()).all()
+
+    result = []
+
+    for room in rooms:
+        # Mengambil jumlah koneksi aktif dari WebSocket Manager
+        members = await manager.get_room_members(room.room_id)
+
+        room_data = RoomResponse.model_validate(room).model_dump()
+        room_data["jumlah_online"] = len(members)
+
+        result.append(room_data)
+
+    return result
 
 # Membuat room baru khusus untuk admin
 @router.post("/", response_model=RoomResponse, status_code=status.HTTP_201_CREATED)

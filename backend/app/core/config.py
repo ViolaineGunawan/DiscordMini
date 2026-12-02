@@ -27,3 +27,4 @@ if not SECRET_KEY:
 BASE_DIR = Path(__file__).resolve().parents[2]
 UPLOAD_DIR = BASE_DIR / "uploads"
 ROOM_PHOTO_DIR = UPLOAD_DIR / "rooms"
+MESSAGE_FILE_DIR = BASE_DIR / "message_files"
