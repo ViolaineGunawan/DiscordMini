@@ -49,10 +49,10 @@ def initialize_database():
 
     try:
         print("========== DB CONFIG CHECK ==========")
-print("DB HOST:", DB_HOST)
-print("DB PORT:", DB_PORT)
-print("DB NAME:", DB_NAME)
-print("DB USER:", DB_USER)
+        print("DB HOST:", DB_HOST)
+        print("DB PORT:", DB_PORT)
+        print("DB NAME:", DB_NAME)
+        print("DB USER:", DB_USER)  
         Base.metadata.create_all(bind=engine)
 
         with engine.connect() as connection:
