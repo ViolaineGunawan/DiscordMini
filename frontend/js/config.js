@@ -14,7 +14,10 @@
 // const API_BASE_URL = "http://10.19.190.13:8000";
 // const WS_BASE_URL  = "ws://10.19.190.13:8000";
 
-const API_BASE_URL = "http://192.168.1.11:8000";
-const WS_BASE_URL  = "ws://192.168.1.11:8000";
+// const API_BASE_URL = "http://192.168.1.11:8000";
+// const WS_BASE_URL  = "ws://192.168.1.11:8000";
+
+const API_BASE_URL ="https://discordmini-production.up.railway.app";
+const WS_BASE_URL ="wss://discordmini-production.up.railway.app";
 
 const USE_MOCK = false; // true = pakai data palsu, false = pakai backend asli
