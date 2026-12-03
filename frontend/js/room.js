@@ -1021,12 +1021,24 @@ async function reconnectChatSocket() {
       name
     );
 
+    console.log("[reconnect] join result", {
+      clientId: rejoined.client_id,
+      socketState: rejoined.socket
+        ? rejoined.socket.readyState
+        : "no socket",
+      tokenReceived: !!rejoined.client_token
+    });
+
     joined.client_token = rejoined.client_token;
 
     ws = rejoined.socket || DiscordApi.socket;
 
     attachSocketHandlers(ws);
 
+    console.log("[reconnect] handler attached", {
+      socketState: ws ? ws.readyState : "no socket"
+    });
+    
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({
         type: "call_get"
