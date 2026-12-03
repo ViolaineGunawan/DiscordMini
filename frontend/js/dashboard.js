@@ -266,7 +266,37 @@ function syncMembers(r) {
 
     if (pinned) toBottom();
   }
+function requestCallStatus() {
+  const ws = DiscordApi.socket;
 
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+  ws.send(JSON.stringify({
+    type: "call_get",
+    data: {}
+  }));
+}
+
+function updateCallState(data) {
+  if (!data || !data.host_id) {
+    callState = null;
+  } else {
+    const participants = Array.isArray(data.participants)
+      ? data.participants
+      : [];
+
+    callState = {
+      hostId: String(data.host_id),
+      hostName: data.host_name || "",
+      startedAt: Number(data.started_at) || Date.now(),
+      members: Object.fromEntries(
+        participants.map((id) => [String(id), true])
+      )
+    };
+  }
+
+  refreshCall();
+}
   /* ---------- WebSocket ---------- */
   function bindSocket(r) {
     const ws = DiscordApi.socket;
@@ -282,7 +312,26 @@ function syncMembers(r) {
       }
 
       const p = (d && d.data) || {};
+if (d.type === "call_status") {
+  updateCallState(p);
+  return;
+}
 
+if (d.type === "call_started") {
+  updateCallState(p);
+  return;
+}
+
+if (d.type === "call_ended") {
+  updateCallState(null);
+  return;
+}
+
+if (d.type === "call_participant_joined" ||
+    d.type === "call_participant_left") {
+  requestCallStatus();
+  return;
+}
       // Ambil objek room terbaru agar tidak memakai objek lama setelah edit.
       const room = roomById(chatRoomId) || r;
 
@@ -425,7 +474,8 @@ async function doConnect(r, version) {
     );
 
     bindSocket(r);
-
+// Ambil status call terbaru dari backend saat admin masuk room.
+requestCallStatus();
     return true;
 
   } catch (e) {
@@ -1405,8 +1455,11 @@ const base = {
     const r = roomById(id);
     if (!r) return;
 
-    currentId = id;
+if (currentId !== id) {
+  callState = null;
+}
 
+currentId = id;
     try {
       sessionStorage.setItem(KEY_PICK, id);
     } catch (_) {}
@@ -2053,30 +2106,42 @@ const base = {
   let callState = null;
 
   function refreshCall() {
-    const r = current();
-    callState = r ? CallStore.get(r.id) : null;
+  const r = current();
 
-    const live = !!callState;
-    callBtn.classList.toggle("live", live);
-    callTime.hidden = !live;
-    callDot.hidden = !live;
-
-    if (live) {
-      const t = formatDuration(Date.now() - callState.startedAt);
-
-      callTime.textContent =
-        (matchMedia("(max-width: 520px)").matches ? "" : "In call ") + t;
-
-      callBtn.setAttribute("aria-label", "Join call, ongoing for " + t);
-      callBtn.title = "Join call";
-
-    } else {
-      callBtn.setAttribute("aria-label", "Start voice call");
-      callBtn.title = "Voice call";
-    }
-
-    if (modalEl === callModal) fillCallDialog();
+  if (!r) {
+    callState = null;
   }
+
+  const live = !!callState;
+
+  callBtn.classList.toggle("live", live);
+  callTime.hidden = !live;
+  callDot.hidden = !live;
+
+  if (live) {
+    const t = formatDuration(
+      Date.now() - callState.startedAt
+    );
+
+    callTime.textContent =
+      (matchMedia("(max-width: 520px)").matches ? "" : "In call ") + t;
+
+    callBtn.setAttribute(
+      "aria-label",
+      "Join call, ongoing for " + t
+    );
+
+    callBtn.title = "Join call";
+
+  } else {
+    callBtn.setAttribute("aria-label", "Start voice call");
+    callBtn.title = "Voice call";
+  }
+
+  if (modalEl === callModal) {
+    fillCallDialog();
+  }
+}
 
   function fillCallDialog() {
     const r = current();
@@ -2102,8 +2167,8 @@ const base = {
       $("#cTime").textContent =
         formatDuration(Date.now() - callState.startedAt);
 
-      $("#cCount").textContent =
-        " · " + Object.keys(callState.members).length + " people in the call";
+$("#cCount").textContent =
+  " · " + Object.keys(callState.members).length + " people in the call";
     }
   }
 
@@ -2115,31 +2180,29 @@ const base = {
     openModal(callModal, $("#cYes"));
   });
 
-  $("#cYes").addEventListener("click", () => {
-    const r = current();
-    if (!r) return;
+$("#cYes").addEventListener("click", () => {
+  const r = current();
+  if (!r) return;
 
-    $("#cYes").disabled = true;
+  $("#cYes").disabled = true;
 
-    try {
-      sessionStorage.setItem("discordmini:session", JSON.stringify({
-        room: r.id,
-        username: NAME
-      }));
-    } catch (_) {}
+  const action = callState ? "join" : "start";
 
-location.href = `call.html?id=${r.id}&u=${encodeURIComponent(NAME)}&from=admin&action=start`;s
-  });
+  try {
+    sessionStorage.setItem("discordmini:session", JSON.stringify({
+      room: r.id,
+      username: NAME
+    }));
+  } catch (_) {}
+
+  location.href =
+    `call.html?id=${encodeURIComponent(r.id)}` +
+    `&u=${encodeURIComponent(NAME)}` +
+    `&from=admin` +
+    `&action=${action}`;
+});
 
   setInterval(refreshCall, 1000);
-
-  window.addEventListener("storage", (e) => {
-    const r = current();
-
-    if (r && e.key === CallStore.key(r.id)) {
-      refreshCall();
-    }
-  });
 
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) {
