@@ -29,7 +29,7 @@
 // const API_BASE_URL = "https://residents-parks-comparative-director.trycloudflare.com";
 // const WS_BASE_URL  = "wss://residents-parks-comparative-director.trycloudflare.com";
 
-const API_BASE_URL = "https://thin-blacks-tomatoes-dressing.trycloudflare.com";
-const WS_BASE_URL  = "https://thin-blacks-tomatoes-dressing.trycloudflare.com";
+const API_BASE_URL = "https://shot-honor-jaguar-morris.trycloudflare.com";
+const WS_BASE_URL  = "https://shot-honor-jaguar-morris.trycloudflare.com";
 
 const USE_MOCK = false; // true = pakai data palsu, false = pakai backend asli
