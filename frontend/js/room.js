@@ -1955,13 +1955,19 @@ if (ws && ws.readyState === WebSocket.OPEN) {
   });
 
   window.addEventListener("pageshow", (e) => {
-    if (e.persisted) {
-      $("#cYes").disabled = false;
+  if (e.persisted) {
+    $("#cYes").disabled = false;
 
-      closeCall();
-      refreshCall();
+    closeCall();
+    refreshCall();
+
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
+        type: "call_get"
+      }));
     }
-  });
+  }
+});
 
   // window.addEventListener("pagehide", () => post({ t: "bye", cid: CID, name }));
 
