@@ -714,12 +714,13 @@ document.addEventListener("visibilitychange", () => {
 
  
   /* ---------- WebSocket realtime dari server ---------- */
-const ws = DiscordApi.socket;
+let ws = DiscordApi.socket;
 let callState = null;
 let callUiReady = false;
 
-  if (ws) {
-    ws.onmessage = (e) => {
+  function attachSocketHandlers(socket) {
+  if (!socket) return;
+  socket.onmessage = (e) => {
       let d;
 
       try {
@@ -998,6 +999,48 @@ else if (d.type === "call_participant_left") {
     };
   }
 
+  attachSocketHandlers(ws);
+
+  let reconnecting = false;
+
+async function reconnectChatSocket() {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({
+      type: "call_get"
+    }));
+    return;
+  }
+
+  if (reconnecting) return;
+
+  reconnecting = true;
+
+  try {
+    const rejoined = await DiscordApi.joinRoom(
+      room.id,
+      name
+    );
+
+    joined.client_token = rejoined.client_token;
+
+    ws = rejoined.socket || DiscordApi.socket;
+
+    attachSocketHandlers(ws);
+
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
+        type: "call_get"
+      }));
+    }
+
+  } catch (e) {
+    console.error("Chat reconnect failed:", e);
+    toast("Connection lost. Please refresh the page.");
+
+  } finally {
+    reconnecting = false;
+  }
+}
   /* ---------- BroadcastChannel antar-tab ---------- */
   const bc = "BroadcastChannel" in window
     ? new BroadcastChannel("discordmini:" + room.id)
@@ -1954,18 +1997,14 @@ if (ws && ws.readyState === WebSocket.OPEN) {
     }
   });
 
-  window.addEventListener("pageshow", (e) => {
+  window.addEventListener("pageshow", async (e) => {
   if (e.persisted) {
     $("#cYes").disabled = false;
 
     closeCall();
     refreshCall();
 
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({
-        type: "call_get"
-      }));
-    }
+    await reconnectChatSocket();
   }
 });
 
