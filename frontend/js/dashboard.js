@@ -2128,10 +2128,7 @@ const base = {
       }));
     } catch (_) {}
 
-    location.href =
-      "call.html?id=" + encodeURIComponent(r.id) +
-      "&u=" + encodeURIComponent(NAME) +
-      "&from=admin";
+location.href = `call.html?id=${r.id}&u=${encodeURIComponent(NAME)}&from=admin&action=start`;s
   });
 
   setInterval(refreshCall, 1000);

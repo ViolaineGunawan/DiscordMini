@@ -290,7 +290,8 @@ const DiscordApi = (() => {
               data: {
                 room_id: Number(roomId),
                 username: username.trim(),
-                client_token: api.savedTokenFor(username)
+                client_token: api.savedTokenFor(username),
+                connection_type: options.separate ? "call" : "chat"
               }
             })
           );
