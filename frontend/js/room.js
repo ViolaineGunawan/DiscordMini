@@ -887,14 +887,20 @@ let callUiReady = false;
       }
 
            
-      // Status panggilan
+
+      // Status panggilan dari backend
       else if (d.type === "call_status") {
-        callState = p.host_id != null
+        const participants = Array.isArray(p.participants)
+          ? [...p.participants]
+          : [];
+
+        callState = (
+          p.host_id != null &&
+          participants.length > 0
+        )
           ? {
               hostId: p.host_id,
-              participants: Array.isArray(p.participants)
-                ? p.participants
-                : []
+              participants
             }
           : null;
 
@@ -903,57 +909,85 @@ let callUiReady = false;
 
       // Panggilan dimulai
       else if (d.type === "call_started") {
-        callState = {
-          hostId: p.host_id,
-          participants: Array.isArray(p.participants)
-            ? p.participants
-            : []
-        };
+        const participants = Array.isArray(p.participants)
+          ? [...p.participants]
+          : [];
+
+        if (
+          p.host_id != null &&
+          !participants.some((item) =>
+            String(
+              typeof item === "object"
+                ? item.client_id
+                : item
+            ) === String(p.host_id)
+          )
+        ) {
+          participants.push(p.host_id);
+        }
+
+        callState = p.host_id != null
+          ? {
+              hostId: p.host_id,
+              participants
+            }
+          : null;
 
         if (callUiReady) refreshCall();
       }
 
-      // Peserta bergabung ke panggilan
+      // Peserta bergabung
       else if (d.type === "call_participant_joined") {
         if (callState) {
           const id = pick(p, "client_id", "cid");
 
-          if (
-            id != null &&
-            !callState.participants.some((item) =>
-              String(typeof item === "object" ? item.client_id : item) === String(id)
-            )
-          ) {
-            callState.participants.push(id);
+          if (id != null) {
+            const exists = callState.participants.some((item) =>
+              String(
+                typeof item === "object"
+                  ? item.client_id
+                  : item
+              ) === String(id)
+            );
+
+            if (!exists) {
+              callState.participants.push(id);
+            }
           }
 
           if (callUiReady) refreshCall();
         }
       }
 
-      // Peserta keluar dari panggilan
-      else if (d.type === "call_participant_left") {
-        if (callState) {
-          const id = pick(p, "client_id", "cid");
+    // Peserta keluar
+else if (d.type === "call_participant_left") {
+  if (callState) {
+    const id = pick(p, "client_id", "cid");
 
-          callState.participants = callState.participants.filter((item) => {
-            const participantId = typeof item === "object"
-              ? item.client_id
-              : item;
+    if (id != null) {
+      callState.participants = callState.participants.filter((item) => {
+        const participantId = typeof item === "object"
+          ? item.client_id
+          : item;
 
-            return String(participantId) !== String(id);
-          });
+        return String(participantId) !== String(id);
+      });
+    }
 
-          if (callUiReady) refreshCall();
-        }
-      }
+    if (callState.participants.length === 0) {
+      callState = null;
+    }
 
-      // Panggilan berakhir
+    if (callUiReady) refreshCall();
+  }
+}      // Panggilan berakhir
       else if (d.type === "call_ended") {
         callState = null;
 
         if (callUiReady) refreshCall();
       }
+
+      
     };
   }
 
