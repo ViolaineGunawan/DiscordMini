@@ -906,10 +906,6 @@ const base = {
 
     stream.replaceChildren();
 
-    const d = el("div", "divider");
-    d.append(el("span", null, "Today"));
-    stream.append(d);
-
     const ok = await connectChat(r);
     if (current() !== r) return;
 

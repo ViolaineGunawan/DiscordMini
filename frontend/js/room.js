@@ -1,4 +1,3 @@
-
 // room.js
 /* ==========================================================
    Discord Mini — Room Chat
@@ -786,14 +785,14 @@ let callUiReady = false;
 
         if (removed) {
           updateCounts();
-        }
 
-        const who = pick(p, "username", "name");
+          const who = pick(p, "username", "name");
 
-        if (who) {
-          addNote(
-            "@" + labelOf(who, tag) + " left"
-          );
+          if (who) {
+            addNote(
+              "@" + labelOf(who, tag) + " left"
+            );
+          }
         }
 
         console.log("[room member_left]", {
@@ -889,23 +888,31 @@ let callUiReady = false;
            
 
       // Status panggilan dari backend
-      else if (d.type === "call_status") {
-        const participants = Array.isArray(p.participants)
-          ? [...p.participants]
-          : [];
+else if (d.type === "call_status") {
+  const participants = Array.isArray(p.participants)
+    ? [...p.participants]
+    : [];
 
-        callState = (
-          p.host_id != null &&
-          participants.length > 0
-        )
-          ? {
-              hostId: p.host_id,
-              participants
-            }
-          : null;
+  if (
+    p &&
+    p.host_id != null &&
+    participants.length > 0
+  ) {
+    callState = {
+      hostId: p.host_id,
+      participants
+    };
+  } else {
+    callState = null;
+  }
 
-        if (callUiReady) refreshCall();
-      }
+  console.log("[call_status]", {
+    callState,
+    roomId: room.id
+  });
+
+  if (callUiReady) refreshCall();
+}
 
       // Panggilan dimulai
       else if (d.type === "call_started") {
@@ -1145,15 +1152,6 @@ else if (d.type === "call_participant_left") {
       }
     }
   });
-
-  /* ---------- Riwayat pesan dari server ---------- */
-  stream.append((() => {
-    const d = el("div", "divider");
-
-    d.append(el("span", null, "Today"));
-
-    return d;
-  })());
 
   try {
     const hist = await DiscordApi.getMessages(
