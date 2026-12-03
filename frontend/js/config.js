@@ -23,7 +23,10 @@
 // const API_BASE_URL = "http://192.168.1.9:8000";
 // const WS_BASE_URL  = "ws://192.168.1.9:8000";
 
-const API_BASE_URL = "https://mentioned-holder-worth-treated.trycloudflare.com";
-const WS_BASE_URL  = "wss://mentioned-holder-worth-treated.trycloudflare.com";
+// const API_BASE_URL = "https://mentioned-holder-worth-treated.trycloudflare.com";
+// const WS_BASE_URL  = "wss://mentioned-holder-worth-treated.trycloudflare.com";
+
+const API_BASE_URL = "https://residents-parks-comparative-director.trycloudflare.com";
+const WS_BASE_URL  = "wss://residents-parks-comparative-director.trycloudflare.com";
 
 const USE_MOCK = false; // true = pakai data palsu, false = pakai backend asli
