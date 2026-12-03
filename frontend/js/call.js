@@ -1143,11 +1143,21 @@ case "call_participant_mute_changed": {
 
   break;
 }
-      case "call_left":
+            case "call_left":
+        sessionStorage.setItem(
+          "discordmini:refreshRoomAfterCall:" + roomId,
+          "1"
+        );
+
         finishCallPage("You left the call.");
         break;
 
       case "call_ended":
+        sessionStorage.setItem(
+          "discordmini:refreshRoomAfterCall:" + roomId,
+          "1"
+        );
+
         callEnded = true;
 
         finishCallPage(
@@ -1267,6 +1277,8 @@ remoteAudioAnalyzers.clear();
   function finishCallPage(message) {
     if (leaving && !callEnded) return;
 
+    
+
     leaving = true;
     callEnded = true;
 
@@ -1306,13 +1318,18 @@ remoteAudioAnalyzers.clear();
       ? send("call_end")
       : send("call_leave");
 
-    if (!sent) {
+        if (!sent) {
       showToast(
         "Koneksi terputus. Tidak dapat mengirim permintaan."
       );
 
       return;
     }
+
+    sessionStorage.setItem(
+      "discordmini:refreshRoomAfterCall:" + roomId,
+      "1"
+    );
 
     leaving = true;
 

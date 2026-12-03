@@ -48,6 +48,15 @@
     return;
   }
 
+  const refreshKey =
+  "discordmini:refreshRoomAfterCall:" + room.id;
+
+  if (sessionStorage.getItem(refreshKey) === "1") {
+    sessionStorage.removeItem(refreshKey);
+    location.reload();
+    return;
+  }
+
   try {
     sessionStorage.setItem(
       KEY_SESSION,
@@ -1038,7 +1047,7 @@ async function reconnectChatSocket() {
     console.log("[reconnect] handler attached", {
       socketState: ws ? ws.readyState : "no socket"
     });
-    
+
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({
         type: "call_get"
@@ -2010,6 +2019,15 @@ if (ws && ws.readyState === WebSocket.OPEN) {
   });
 
   window.addEventListener("pageshow", async (e) => {
+  const refreshKey =
+    "discordmini:refreshRoomAfterCall:" + room.id;
+
+  if (sessionStorage.getItem(refreshKey) === "1") {
+    sessionStorage.removeItem(refreshKey);
+    location.reload();
+    return;
+  }
+
   if (e.persisted) {
     $("#cYes").disabled = false;
 
